@@ -83,6 +83,11 @@ pub(super) fn execute(command: PreferenceCmd) {
                 nj_machine::idle::invalidate();
             });
         }
+        PreferenceCmd::SurroundTest { mode, reply } => {
+            nj_platform::devcaps::set_surround_test(mode);
+            let _ = reply.send(true);
+            nj_machine::idle::invalidate();
+        }
         // A download and a root command (seconds): its own thread, never the storage worker.
         PreferenceCmd::HbrSupport { install, reply } => {
             let started = nj_base::task::spawn_small("hbr support", move || {

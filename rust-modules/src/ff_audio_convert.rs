@@ -23,6 +23,9 @@
 //! touches FFmpeg.
 use super::*;
 
+#[path = "surround_dsp.rs"]
+mod surround_dsp;
+
 /// The source rates AC-3 can carry.
 const AC3_RATES: [i32; 3] = [48_000, 44_100, 32_000];
 
@@ -294,7 +297,7 @@ pub(super) fn ac3_bitrate(channels: usize) -> i64 {
 /// the Load declared as AC-3 (`player::engine::load_audio_codec`).
 pub(super) fn wants_conversion(declared: &str) -> bool {
     let id = nj_platform::devcaps::audio_codec_id(declared);
-    nj_platform::devcaps::CONVERTED_AUDIO_CODECS.split(',').any(|c| c == id)
+    nj_platform::devcaps::surround_test_takes(&id) || nj_platform::devcaps::CONVERTED_AUDIO_CODECS.split(',').any(|c| c == id)
 }
 
 #[inline]
@@ -319,6 +322,7 @@ pub(super) struct Converter {
     frame_size: usize,
     rate: i32,
     in_channels: i32,
+    dsp: surround_dsp::Surround,
     /// Packets the decoder rejected, for one log line per run of them.
     bad_packets: u32,
     /// "TRUEHD 8ch -> AC3 5.1 640k", for the log.
@@ -357,6 +361,7 @@ impl Converter {
             frame_size: 0,
             rate,
             in_channels: layout.nb_channels,
+            dsp: surround_dsp::Surround::new(nj_platform::devcaps::surround_test(), rate),
             bad_packets: 0,
             desc: String::new(),
             mix,
@@ -445,6 +450,10 @@ impl Converter {
             c.mix.out_name,
             bitrate / 1000
         );
+        let test = nj_platform::devcaps::surround_test();
+        if test > 0 {
+            c.desc.push_str(&format!(" [surround test: {}]", surround_dsp::NAMES.get(usize::from(test)).unwrap_or(&"?")));
+        }
         Ok(c)
     }
 
@@ -499,7 +508,8 @@ impl Converter {
     }
 
     unsafe fn encode(&mut self, out: &mut Vec<(i64, Vec<u8>)>) -> Result<(), String> {
-        while let Some((pts, planes)) = self.fifo.pop(self.frame_size) {
+        while let Some((pts, mut planes)) = self.fifo.pop(self.frame_size) {
+            self.dsp.process(&mut planes);
             let f = self.enc_frame;
             if av_frame_make_writable(f) < 0 {
                 return Err("AC-3 frame not writable".into());
@@ -526,6 +536,7 @@ impl Converter {
     pub(super) unsafe fn reset(&mut self) {
         avcodec_flush_buffers(self.dec);
         self.fifo.reset();
+        self.dsp.reset();
     }
 }
 

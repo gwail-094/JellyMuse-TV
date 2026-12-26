@@ -262,6 +262,7 @@ pub(crate) enum PreferenceCmd {
     BackHidesControls { value: crate::catalog::session::BackHidesControls, reply: std::sync::mpsc::Sender<bool> },
     DtsPassthrough { value: crate::catalog::session::DtsPassthrough, reply: std::sync::mpsc::Sender<bool> },
     TruehdPassthrough { value: crate::catalog::session::DtsPassthrough, reply: std::sync::mpsc::Sender<bool> },
+    SurroundTest { mode: u8, reply: std::sync::mpsc::Sender<bool> },
     /// Download, verify and install (`true`) or remove the HBR support on a rooted webOS 6 TV
     /// (`player::hbr_support`). Seconds, not milliseconds; the error says why it did not finish.
     HbrSupport { install: bool, reply: std::sync::mpsc::Sender<Result<(), crate::player::hbr_support::HbrError>> },

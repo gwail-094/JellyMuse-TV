@@ -68,6 +68,23 @@ pub const DP_AUDIO_CODECS: &str = "aac,ac3,eac3,dts";
 pub const CONVERTED_AUDIO_CODECS: &str =
     "truehd,mlp,flac,alac,vorbis,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_bluray,pcm_dvd";
 
+/// TEST BUILD: which surround variant is being compared (`surround_dsp::NAMES`); 0 is untouched.
+/// Not saved: the app starts at 0.
+static SURROUND_TEST: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub fn surround_test() -> u8 {
+    SURROUND_TEST.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn set_surround_test(mode: u8) {
+    SURROUND_TEST.store(mode, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Codecs the TV plays itself that a surround variant instead sends through the converter.
+pub fn surround_test_takes(codec: &str) -> bool {
+    surround_test() > 0 && matches!(audio_codec_id(codec).as_ref(), "aac" | "ac3" | "eac3" | "dts")
+}
+
 /// The widest source the converter takes: 7.1, folded into AC-3's 5.1.
 pub const CONVERTED_AUDIO_MAX_CHANNELS: u32 = 8;
 

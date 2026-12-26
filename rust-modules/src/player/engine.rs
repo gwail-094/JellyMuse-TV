@@ -1062,6 +1062,9 @@ fn audio_payload_codec(codec: &str) -> Option<(&'static str, u8)> {
 /// ([`audio_payload_codec`]), else AC-3 when this attempt converts the track on the television
 /// (`ff_audio_convert.rs`; `converted` is then true), else `None` — a codec the Load cannot name.
 fn load_audio_codec(codec: &str, caps: &nj_platform::devcaps::Caps) -> Option<(&'static str, u8, bool)> {
+    if caps.audio_converter && nj_platform::devcaps::surround_test_takes(codec) {
+        return Some(("AC3", 1, true));
+    }
     match audio_payload_codec(codec) {
         Some((name, diagnostic)) => Some((name, diagnostic, false)),
         None if caps.converts_audio(codec) => Some(("AC3", 1, true)),
