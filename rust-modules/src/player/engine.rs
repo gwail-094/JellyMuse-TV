@@ -1706,6 +1706,7 @@ fn start_bufferfeed_inner(
             // wrong string leaves the audio ES unconfigured, and with audioSync the video
             // sink slaves to the dead audio clock and stalls (verified: video-only plays).
             let codec = crate::route::stream_acodec(ps);
+            nj_platform::devcaps::set_audio_keep_untouched(crate::route::audio_is_atmos(ps));
             let Some((ac, diagnostic, converted)) = load_audio_codec(&codec, &crate::route::attempt_caps(ps)) else {
                 log(&format!("start_bufferfeed: unsupported audio codec {codec:?}; refusing incorrect Load declaration"));
                 SHARED.demux_failed.store(true, Ordering::Release);

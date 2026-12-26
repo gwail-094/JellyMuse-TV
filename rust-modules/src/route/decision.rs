@@ -9141,6 +9141,23 @@ pub(crate) fn apply_deferred_original_effects(ps: &mut PlaybackSession, mut effe
     }
 }
 
+pub(crate) fn audio_is_atmos(ps: &PlaybackSession) -> bool {
+    ps.cur_audio.as_ref().is_some_and(|a| a.immersive)
+}
+
+/// Rebuild the current playback where it is, so a changed audio switch takes effect.
+pub(crate) fn reload_audio_processing(ps: &mut PlaybackSession) {
+    let _edit = begin_user_contract_boundary();
+    if live_family(ps) == RouteFamily::Direct {
+        let idx = crate::player::SHARED.desired_audio_idx.load(std::sync::atomic::Ordering::Relaxed);
+        let codec = stream_acodec(ps);
+        crate::player::request_audio_track(ps, idx, &codec);
+    } else {
+        let sid = cur_audio_sid(ps);
+        crate::player::request_audio_switch(ps, sid);
+    }
+}
+
 /// Commit a subtitle pick (`sub_idx` -1 = Off): gate the client-side renderer (direct-play path)
 /// and select the stream any conversion of the item carries — refreshing a live conversion so the
 /// server delivers the new pick (or drops the old one), as `adopt_subtitle_delivery` then draws it. `client_renderable` = the client can draw this pick itself (an

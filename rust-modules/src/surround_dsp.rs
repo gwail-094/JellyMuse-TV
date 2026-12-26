@@ -58,6 +58,33 @@ impl LowPass {
     }
 }
 
+/// Second-order peaking equaliser: lifts a band around `hz` by `gain_db`.
+struct Peak {
+    b: [f32; 3],
+    a: [f32; 2],
+    z: [f32; 2],
+}
+
+impl Peak {
+    fn new(rate: i32, hz: f32, q: f32, gain_db: f32) -> Self {
+        let w = 2.0 * std::f32::consts::PI * hz / rate as f32;
+        let (s, c) = w.sin_cos();
+        let (alpha, amp) = (s / (2.0 * q), 10f32.powf(gain_db / 40.0));
+        let a0 = 1.0 + alpha / amp;
+        Self {
+            b: [(1.0 + alpha * amp) / a0, -2.0 * c / a0, (1.0 - alpha * amp) / a0],
+            a: [-2.0 * c / a0, (1.0 - alpha / amp) / a0],
+            z: [0.0; 2],
+        }
+    }
+    fn push(&mut self, x: f32) -> f32 {
+        let y = self.b[0] * x + self.z[0];
+        self.z[0] = self.b[1] * x - self.a[0] * y + self.z[1];
+        self.z[1] = self.b[2] * x - self.a[1] * y;
+        y
+    }
+}
+
 /// Leaves everything below -1 dBFS alone and rounds off what would otherwise clip.
 fn limit(x: f32) -> f32 {
     const KNEE: f32 = 0.89;
@@ -75,26 +102,30 @@ pub struct Surround {
     amb: [Delay; 2],
     bleed: [Delay; 2],
     low: LowPass,
+    dialogue: bool,
+    presence: Peak,
 }
 
 impl Surround {
-    pub fn new(mode: u8, rate: i32) -> Self {
+    pub fn new(mode: u8, rate: i32, dialogue: bool) -> Self {
         Self {
             mode: if usize::from(mode) < NAMES.len() { mode } else { 0 },
             rate,
             amb: [Delay::new(rate, 15.0), Delay::new(rate, 21.0)],
             bleed: [Delay::new(rate, 12.0), Delay::new(rate, 12.0)],
             low: LowPass::new(rate, 100.0),
+            dialogue,
+            presence: Peak::new(rate, 2500.0, 0.7, 4.0),
         }
     }
 
     pub fn reset(&mut self) {
-        *self = Self::new(self.mode, self.rate);
+        *self = Self::new(self.mode, self.rate, self.dialogue);
     }
 
     /// Process 5.1 in place. Modes 0 and 1, and anything that is not six channels, pass untouched.
     pub fn process(&mut self, ch: &mut [Vec<f32>]) {
-        if self.mode < 2 || ch.len() != 6 {
+        if (self.mode < 2 && !self.dialogue) || ch.len() != 6 {
             return;
         }
         let trim = db(TRIM_DB[usize::from(self.mode)]);
@@ -129,10 +160,18 @@ impl Surround {
                         *v *= if n == 2 { db(4.0) } else { db(-1.5) };
                     }
                 }
+                0 | 1 => {}
                 // More LFE, plus the other channels' low end copied to the subwoofer.
                 _ => {
                     let bass = self.low.push((s[0] + s[1] + s[2] + s[4] + s[5]) * 0.5);
                     s[3] = s[3] * db(4.0) + bass * 0.5;
+                }
+            }
+            // On top of whichever variant: the centre up, mostly where speech is understood, and
+            // everything else slightly down.
+            if self.dialogue {
+                for (n, v) in s.iter_mut().enumerate() {
+                    *v = if n == 2 { self.presence.push(*v) * db(2.5) } else { *v * db(-2.0) };
                 }
             }
             for (n, v) in s.iter().enumerate() {

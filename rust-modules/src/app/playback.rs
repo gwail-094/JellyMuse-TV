@@ -518,6 +518,10 @@ pub(crate) fn commit_track(
     use crate::appkit::track_menu::TrackCommit;
     match commit {
         TrackCommit::Audio(audio) => crate::route::commit_audio_selection(ps, audio),
+        TrackCommit::ClearDialogue(on) => {
+            nj_platform::devcaps::set_clear_dialogue(on);
+            crate::route::reload_audio_processing(ps);
+        }
         TrackCommit::AudioEnhancement(a) => crate::player::request_audio_enhancement(ps, a),
         TrackCommit::Subtitle { render_ordinal, stream_id, sidecar_key, sidecar_codec } => {
             // What the client can draw itself — an embedded ordinal or an external sidecar — is

@@ -361,7 +361,7 @@ impl Converter {
             frame_size: 0,
             rate,
             in_channels: layout.nb_channels,
-            dsp: surround_dsp::Surround::new(nj_platform::devcaps::surround_test(), rate),
+            dsp: surround_dsp::Surround::new(nj_platform::devcaps::surround_test(), rate, nj_platform::devcaps::clear_dialogue()),
             bad_packets: 0,
             desc: String::new(),
             mix,

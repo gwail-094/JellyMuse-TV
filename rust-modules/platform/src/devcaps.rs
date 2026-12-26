@@ -80,9 +80,28 @@ pub fn set_surround_test(mode: u8) {
     SURROUND_TEST.store(mode, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// The player menu's Clear dialogue switch. Not saved: the app starts with it off.
+static CLEAR_DIALOGUE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Set for each load: the track is Atmos, which re-encoding would strip.
+static KEEP_UNTOUCHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn clear_dialogue() -> bool {
+    CLEAR_DIALOGUE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn set_clear_dialogue(on: bool) {
+    CLEAR_DIALOGUE.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn set_audio_keep_untouched(on: bool) {
+    KEEP_UNTOUCHED.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Codecs the TV plays itself that a surround variant instead sends through the converter.
 pub fn surround_test_takes(codec: &str) -> bool {
-    surround_test() > 0 && matches!(audio_codec_id(codec).as_ref(), "aac" | "ac3" | "eac3" | "dts")
+    (surround_test() > 0 || clear_dialogue())
+        && !KEEP_UNTOUCHED.load(std::sync::atomic::Ordering::Relaxed)
+        && matches!(audio_codec_id(codec).as_ref(), "aac" | "ac3" | "eac3" | "dts")
 }
 
 /// The widest source the converter takes: 7.1, folded into AC-3's 5.1.

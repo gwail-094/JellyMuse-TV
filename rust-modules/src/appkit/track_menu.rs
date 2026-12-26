@@ -109,6 +109,8 @@ pub(crate) enum TrackRow {
     /// is `Some` (offered) OR [`TrackMenuState::enhance_disabled`] is (dim, with a reason),
     /// immediately after the last [`Self::Audio`].
     Boost,
+    /// TEST BUILD: the Clear dialogue switch, under the tracks of a non-Atmos surround item.
+    ClearDialogue,
     /// The Normalize loudness toggle row (issue #266), immediately after [`Self::Boost`].
     Loudness,
     /// The Subtitles tab's Off row.
@@ -250,6 +252,7 @@ impl FormId for TrackRow {
             TrackRow::Audio(i) => 0x0001_0000 + i as u32,
             TrackRow::Boost => 0x0002_0000,
             TrackRow::Loudness => 0x0002_0001,
+            TrackRow::ClearDialogue => 0x0002_0002,
             TrackRow::SubOff => 0x0003_0000,
             TrackRow::Sub(i) => 0x0004_0000 + i as u32,
             TrackRow::Timing => 0x0005_0000,
@@ -465,6 +468,7 @@ pub(crate) struct TrackMenuState {
 /// panel cannot distinguish from "unchanged" without knowing what the renderer currently has).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum TrackCommit {
+    ClearDialogue(bool),
     /// The frozen `CarriedAudio` snapshot for the picked row (issue #266), built via
     /// `CarriedAudio::from_stream` from the exact `metadata::Stream` the row was drawn from.
     Audio(crate::route::CarriedAudio),
@@ -924,6 +928,15 @@ impl TrackMenuState {
         let sel = self.form.table.sel;
         let focused = self.form.selected_id().copied();
         if tab == 0 {
+            if focused == Some(TrackRow::ClearDialogue) {
+                let on = !nj_platform::devcaps::clear_dialogue();
+                // Set here as well as by the commit, so the row is right on its next rebuild.
+                nj_platform::devcaps::set_clear_dialogue(on);
+                if let Some(row) = self.form.table.row_mut(sel) {
+                    row.toggle = Some(on);
+                }
+                return TrackOk::Commit { commit: TrackCommit::ClearDialogue(on), keep_open: false };
+            }
             // The two Plex Pass DSP rows (issue #266), after the audio tracks — see
             // `Self::audio_form`, which declares them beside the tracks, so a track pick below is
             // never mistaken for one of these by position arithmetic.
@@ -1394,6 +1407,16 @@ impl TrackMenuState {
             sec = sec.item(TrackRow::Audio(i), RowKind::Choice, (), row);
         }
         let mut form = Form::new().section(sec);
+        // Stereo has no centre channel to lift, and Atmos must reach the soundbar untouched.
+        let active = d.audio.get(self.active_audio().max(0) as usize);
+        if active.is_some_and(|s| s.channels >= 6 && !s.has_atmos()) {
+            form = form.section(FormSection::new("").item(
+                TrackRow::ClearDialogue,
+                RowKind::Toggle,
+                (),
+                Row::new("Clear dialogue").toggle(nj_platform::devcaps::clear_dialogue()),
+            ));
+        }
         if let Some(shown) = enhance_shown {
             let mut enh = FormSection::new("")
                 .item(
