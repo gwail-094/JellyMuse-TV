@@ -156,7 +156,7 @@ def write_plist(contents: Path, ver: str):
         "CFBundleName": "Native Jelly",
         "CFBundleDisplayName": "Native Jelly",
         "CFBundleExecutable": "NativeJelly",
-        "CFBundleIdentifier": "com.sostk.nativejelly",
+        "CFBundleIdentifier": "com.gwail.jellymusetv",
         "CFBundleIconFile": "AppIcon",
         "CFBundleInfoDictionaryVersion": "6.0",
         "CFBundlePackageType": "APPL",

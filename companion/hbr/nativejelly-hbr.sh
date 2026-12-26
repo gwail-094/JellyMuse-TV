@@ -26,7 +26,7 @@ R=${NJ_HBR_ROOT:-}
 D=$R/var/lib/webosbrew/nativejelly-hbr
 HOOK=$R/var/lib/webosbrew/init.d/nativejelly-hbr
 P=$R/sys/module/earc_route/parameters
-APPS="com.sostk.nativejelly com.sostk.nativejelly.debug"
+APPS="com.gwail.jellymusetv com.gwail.jellymusetv.debug"
 # Present while the loaded module is the one this script loaded (cleared by a reboot: /var/run).
 MINE=$R/var/run/nativejelly-hbr.loaded
 # The HBR parameters another package's module had before `boot` set them: "es_out es_ch es_rate".

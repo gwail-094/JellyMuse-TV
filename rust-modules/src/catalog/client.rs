@@ -649,6 +649,15 @@ impl Client {
     /// address race and an endpoint refresh take). The poster store retries the second kind and
     /// not the first.
     pub(crate) fn fetch_built_outcome(&self, path_with_token: &str) -> ArtFetch {
+        // A Discover card's picture is TMDB's: asked of TMDB, with no header and no token.
+        if let Some(file) = path_with_token.strip_prefix(crate::jf::seerr::POSTER_PREFIX) {
+            let Some(tmdb) = Origin::parse("https://image.tmdb.org:443") else { return ArtFetch::NoResponse };
+            return match http::request_image(&tmdb, &tmdb.api(&format!("/t/p/{file}")), Method::Get, &[], None) {
+                Some(r) if r.ok() => ArtFetch::Bytes(r.body),
+                Some(r) => ArtFetch::Status(r.status),
+                None => ArtFetch::NoResponse,
+            };
+        }
         if !self.may_send() {
             return ArtFetch::NoResponse;
         }

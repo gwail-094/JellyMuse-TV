@@ -14,7 +14,7 @@ import tempfile
 import unittest
 
 SCRIPT = Path(__file__).resolve().parent.parent / 'companion' / 'hbr' / 'nativejelly-hbr.sh'
-APP = 'com.sostk.nativejelly'
+APP = 'com.gwail.jellymusetv'
 
 
 class Tv:

@@ -99,7 +99,7 @@ static void register_lifecycle(void) {
 }
 
 /* Where this INSTALL's runtime files live — `/tmp/nativejelly-events.log` for the app users get,
- * `/tmp/com.sostk.nativejelly.debug/nativejelly-events.log` for a developer build installed beside it.
+ * `/tmp/com.gwail.jellymusetv.debug/nativejelly-events.log` for a developer build installed beside it.
  *
  * The answer comes from Rust (`plx_runtime_path`, rust-modules/base/src/paths.rs) rather than from a
  * literal here, and that is the whole point: this file opens three logs before a single line of

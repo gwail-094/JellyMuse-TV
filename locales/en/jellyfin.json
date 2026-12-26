@@ -296,7 +296,7 @@
     "description": "Jellyfin sign-in consent: what the permission covers"
   },
   "jellyfin.login.consent_checks": {
-    "value": "Native Jelly checks it's the same server every time before sending anything.",
+    "value": "JellyMuse TV checks it's the same server every time before sending anything.",
     "description": "Jellyfin sign-in consent: how the server is checked"
   },
   "jellyfin.login.consent_settings": {
@@ -488,5 +488,120 @@
   "jellyfin.favourites.remove": {
     "value": "Remove from Favourites",
     "description": "Person page: the action that unmarks a person who is a Jellyfin favourite"
+  },
+  "jellyfin.discover.title": {
+    "value": "Discover",
+    "description": "Top tab strip: the pill for movies and shows that can be requested through Seerr"
+  },
+  "jellyfin.discover.search": {
+    "value": "Search for something to request",
+    "description": "Discover tab: placeholder in its search field"
+  },
+  "jellyfin.discover.trending": {
+    "value": "Trending",
+    "description": "Discover tab: shelf heading"
+  },
+  "jellyfin.discover.movies": {
+    "value": "Popular movies",
+    "description": "Discover tab: shelf heading"
+  },
+  "jellyfin.discover.shows": {
+    "value": "Popular shows",
+    "description": "Discover tab: shelf heading"
+  },
+  "jellyfin.discover.upcoming_movies": {
+    "value": "Upcoming movies",
+    "description": "Discover tab: shelf heading"
+  },
+  "jellyfin.discover.upcoming_shows": {
+    "value": "Upcoming shows",
+    "description": "Discover tab: shelf heading"
+  },
+  "jellyfin.discover.found_movies": {
+    "value": "Movies",
+    "description": "Discover tab: heading over the movies a search found"
+  },
+  "jellyfin.discover.found_shows": {
+    "value": "Shows",
+    "description": "Discover tab: heading over the shows a search found"
+  },
+  "jellyfin.discover.loading": {
+    "value": "Loading…",
+    "description": "Discover tab: shown while the shelves or results are being read"
+  },
+  "jellyfin.discover.failed": {
+    "value": "Discover could not be loaded.",
+    "description": "Discover tab: Seerr did not answer"
+  },
+  "jellyfin.discover.nothing": {
+    "value": "Nothing found",
+    "description": "Discover tab: a search with no results"
+  },
+  "jellyfin.discover.not_set_up": {
+    "value": "Seerr is not set up on this server.",
+    "description": "Discover tab: the Jellyfin Enhanced plugin is missing or has no Seerr connection"
+  },
+  "jellyfin.discover.no_account": {
+    "value": "Your Jellyfin user has no Seerr account.",
+    "description": "Discover tab: Seerr has no user for the signed-in person"
+  },
+  "jellyfin.discover.requested": {
+    "value": "Requested",
+    "description": "Discover title status: somebody has asked for it"
+  },
+  "jellyfin.discover.downloading": {
+    "value": "Downloading",
+    "description": "Discover title status"
+  },
+  "jellyfin.discover.partial": {
+    "value": "Partly available",
+    "description": "Discover title status"
+  },
+  "jellyfin.discover.available": {
+    "value": "Available",
+    "description": "Discover title status: it is in the library"
+  },
+  "jellyfin.discover.request": {
+    "value": "Request",
+    "description": "Discover title panel: button that asks for a movie"
+  },
+  "jellyfin.discover.all_seasons": {
+    "value": "Request all missing seasons",
+    "description": "Discover title panel: button"
+  },
+  "jellyfin.discover.season": {
+    "value": "Season {number}",
+    "description": "Discover title panel: one season button",
+    "args": {
+      "number": "i64"
+    }
+  },
+  "jellyfin.discover.close": {
+    "value": "Close",
+    "description": "Discover title panel: button"
+  },
+  "jellyfin.discover.sending": {
+    "value": "Sending request…",
+    "description": "Discover title panel: status line"
+  },
+  "jellyfin.discover.sent": {
+    "value": "Request sent",
+    "description": "Discover title panel: status line"
+  },
+  "jellyfin.discover.already": {
+    "value": "Already requested",
+    "description": "Discover title panel: status line"
+  },
+  "jellyfin.discover.refused": {
+    "value": "Seerr refused the request.",
+    "description": "Discover title panel: status line, a quota or permission"
+  },
+  "jellyfin.discover.send_failed": {
+    "value": "The request could not be sent.",
+    "description": "Discover title panel: status line"
+  },
+  "jellyfin.discover.seasons_failed": {
+    "value": "The seasons could not be loaded.",
+    "description": "Discover title panel: status line"
   }
 }

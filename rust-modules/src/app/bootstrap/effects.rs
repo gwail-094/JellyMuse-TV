@@ -46,7 +46,7 @@ fn home_command(command: &crate::screens::registry::HomeCmd) -> Value {
         HomeCmd::FocusGrid { row,col } => json!({"focus_grid":[row,col]}),
         HomeCmd::Hero => json!("hero"),
         HomeCmd::FocusStrip(tab) => json!({"focus_strip":match tab {
-            HomeTab::Home => "home", HomeTab::Movies => "movies", HomeTab::Shows => "shows", HomeTab::Search => "search", HomeTab::Playlists => "playlists", HomeTab::Others => "others", HomeTab::LiveTv => "livetv", HomeTab::Favourites => "favourites" }}),
+            HomeTab::Home => "home", HomeTab::Movies => "movies", HomeTab::Shows => "shows", HomeTab::Search => "search", HomeTab::Playlists => "playlists", HomeTab::Others => "others", HomeTab::LiveTv => "livetv", HomeTab::Favourites => "favourites", HomeTab::Discover => "discover" }}),
         HomeCmd::Flip(delta) => json!({"flip":delta}),
         HomeCmd::SelectHero(index) => json!({"select_hero":index}),
         HomeCmd::PinHero(index) => json!({"pin_hero":index}),

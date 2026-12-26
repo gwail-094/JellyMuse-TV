@@ -748,7 +748,8 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
         match request {
             ContentReq::MainTab(tab) => {
                 if matches!(app.route(), AppArg::Playlists { item: None, .. } | AppArg::LiveTv { .. }
-                    | AppArg::Favourites { .. })
+                    | AppArg::Favourites { .. }
+                    | AppArg::Discover { .. })
                     && app.bridge.search_tab_available(tab) {
                     bridge::nav_tab(&mut app.pages, &mut app.bridge, tab, Some(HomeTab::Home), Some(ret));
                 }
@@ -776,6 +777,8 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 bridge::nav_tab(&mut app.pages, &mut app.bridge, HomeTab::Home, Some(HomeTab::Playlists), Some(ret)),
             ContentReq::Back if matches!(app.route(), AppArg::LiveTv { .. }) =>
                 bridge::nav_tab(&mut app.pages, &mut app.bridge, HomeTab::Home, Some(HomeTab::LiveTv), Some(ret)),
+            ContentReq::Back if matches!(app.route(), AppArg::Discover { .. }) =>
+                bridge::nav_tab(&mut app.pages, &mut app.bridge, HomeTab::Home, Some(HomeTab::Discover), Some(ret)),
             ContentReq::Back if matches!(app.route(), AppArg::Favourites { .. }) =>
                 bridge::nav_tab(&mut app.pages, &mut app.bridge, HomeTab::Home, Some(HomeTab::Favourites), Some(ret)),
             ContentReq::Back if app.pages.nav.pending_surface().is_some() =>

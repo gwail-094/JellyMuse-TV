@@ -672,7 +672,7 @@ impl Bridge {
             HomeTab::Others => self.directory.view().preferred(crate::browse::SecKind::Other).is_some(),
             HomeTab::Playlists => self.chrome.playlist_server().is_some(),
             HomeTab::LiveTv => self.chrome.live_server().is_some(),
-            HomeTab::Favourites => self.chrome.playlist_server().is_some(),
+            HomeTab::Favourites | HomeTab::Discover => self.chrome.playlist_server().is_some(),
             _ => true,
         }
     }
@@ -840,6 +840,7 @@ impl Bridge {
                 AppArg::Playlists { .. } => HomeTab::Playlists,
                 AppArg::LiveTv { .. } => HomeTab::LiveTv,
                 AppArg::Favourites { .. } => HomeTab::Favourites,
+                AppArg::Discover { .. } => HomeTab::Discover,
                 _ => HomeTab::Home,
             };
             d.nav.tabs.strip_fallback = Some(tab.strip_elem());
@@ -1563,6 +1564,12 @@ impl Bridge {
             AppFx::FavouriteState { sid, id, reply } => {
                 nj_base::task::spawn_small("favourite-state", move || {
                     let _ = reply.send(crate::jf::favourites::is_favourite(sid, &id));
+                    nj_machine::idle::invalidate();
+                });
+            }
+            AppFx::Discover { sid, ask, reply } => {
+                nj_base::task::spawn_small("discover", move || {
+                    let _ = reply.send(crate::jf::seerr::run(sid, ask));
                     nj_machine::idle::invalidate();
                 });
             }
@@ -2692,6 +2699,7 @@ fn pill_of_arg(arg: &AppArg, rig: &Bridge) -> Option<usize> {
         AppArg::Search => HomeTab::Search,
         AppArg::Playlists { item: None, .. } => HomeTab::Playlists,
         AppArg::LiveTv { .. } => HomeTab::LiveTv,
+        AppArg::Discover { .. } => HomeTab::Discover,
         AppArg::Favourites { .. } => HomeTab::Favourites,
         AppArg::Library => {
             let directory = rig.directory.view();
@@ -2740,6 +2748,10 @@ pub(crate) fn nav_tab(
         HomeTab::Favourites => {
             let Some(sid) = rig.chrome.playlist_server() else { return };
             AppArg::Favourites { sid }
+        }
+        HomeTab::Discover => {
+            let Some(sid) = rig.chrome.playlist_server() else { return };
+            AppArg::Discover { sid }
         }
     };
     nav_peer(d, arg, ret);

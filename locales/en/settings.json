@@ -88,7 +88,7 @@
     "description": "Settings root, System section: the line under the Hold acceleration switch, explaining it"
   },
   "settings.about.title": {
-    "value": "About Native Jelly",
+    "value": "About JellyMuse TV",
     "description": "Settings, account, onboarding or privacy UI: settings.about.title"
   },
   "settings.about.section": {
@@ -237,7 +237,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.language.title"
   },
   "settings.language.detail": {
-    "value": "Choose the language used by Native Jelly.",
+    "value": "Choose the language used by JellyMuse TV.",
     "description": "Settings, account, onboarding or privacy UI: settings.language.detail"
   },
   "settings.language.system": {
@@ -245,11 +245,11 @@
     "description": "Settings, account, onboarding or privacy UI: settings.language.system"
   },
   "settings.language.copy": {
-    "value": "Choose the app language for everyone on this television. Changes apply after restarting Native Jelly.",
+    "value": "Choose the app language for everyone on this television. Changes apply after restarting JellyMuse TV.",
     "description": "Settings, account, onboarding or privacy UI: settings.language.copy"
   },
   "settings.language.pending": {
-    "value": "Restart Native Jelly to apply this change.",
+    "value": "Restart JellyMuse TV to apply this change.",
     "description": "Settings, account, onboarding or privacy UI: settings.language.pending"
   },
   "settings.language.save_failed": {
@@ -281,11 +281,11 @@
     "description": "Settings, account, onboarding or privacy UI: settings.consent.product.title"
   },
   "settings.consent.crash.body": {
-    "value": "If Native Jelly crashes, or signing in fails, it can send technical details that help find and fix the problem. Reports may include the signal, code addresses, thread information and device compatibility details, or which sign-in step failed and how the connection answered, plus a random crash report identifier, created when you turn this on and deleted when you turn it off or delete all local data, so that repeated crashes under one crash report identifier are counted once rather than once each. They never include titles, account names, searches, server names or addresses, tokens, subtitle text, or the product analytics identifier.",
+    "value": "If JellyMuse TV crashes, or signing in fails, it can send technical details that help find and fix the problem. Reports may include the signal, code addresses, thread information and device compatibility details, or which sign-in step failed and how the connection answered, plus a random crash report identifier, created when you turn this on and deleted when you turn it off or delete all local data, so that repeated crashes under one crash report identifier are counted once rather than once each. They never include titles, account names, searches, server names or addresses, tokens, subtitle text, or the product analytics identifier.",
     "description": "Settings, account, onboarding or privacy UI: settings.consent.crash.body"
   },
   "settings.consent.product.body": {
-    "value": "Native Jelly can share which screens and features are used and broad sign-in and playback outcomes. Reports carry a random Analytics ID, created when you turn this on and deleted when you turn it off or delete all local data, and can include the app version, webOS version, television model and SoC, and whether a selected server is local, remote or relayed. They never include titles, account names, searches, server names or addresses, tokens, subtitle text, or exact viewing history.",
+    "value": "JellyMuse TV can share which screens and features are used and broad sign-in and playback outcomes. Reports carry a random Analytics ID, created when you turn this on and deleted when you turn it off or delete all local data, and can include the app version, webOS version, television model and SoC, and whether a selected server is local, remote or relayed. They never include titles, account names, searches, server names or addresses, tokens, subtitle text, or exact viewing history.",
     "description": "Settings, account, onboarding or privacy UI: settings.consent.product.body"
   },
   "settings.consent.crash.row": {
@@ -333,11 +333,11 @@
     "description": "Settings, account, onboarding or privacy UI: settings.consent.delete"
   },
   "settings.consent.delete_scope": {
-    "value": "This signs out and removes Native Jelly data stored on this television. It does not delete data already sent to your Jellyfin server, Sentry or PostHog.",
+    "value": "This signs out and removes JellyMuse TV data stored on this television. It does not delete data already sent to your Jellyfin server, Sentry or PostHog.",
     "description": "Settings, account, onboarding or privacy UI: settings.consent.delete_scope"
   },
   "settings.consent.settings_copy": {
-    "value": "Control optional reporting, review exactly what may be shared, and manage data stored by Native Jelly on this television.",
+    "value": "Control optional reporting, review exactly what may be shared, and manage data stored by JellyMuse TV on this television.",
     "description": "Settings, account, onboarding or privacy UI: settings.consent.settings_copy"
   },
   "settings.consent.reporting": {
@@ -361,7 +361,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.consent.preview_usage"
   },
   "settings.consent.preview_policy": {
-    "value": "The complete Native Jelly privacy policy for this build.",
+    "value": "The complete JellyMuse TV privacy policy for this build.",
     "description": "Settings, account, onboarding or privacy UI: settings.consent.preview_policy"
   },
   "settings.consent.preview_errors_id": {
@@ -373,7 +373,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.consent.preview_analytics_id"
   },
   "settings.consent.delete_detail": {
-    "value": "Sign out and remove Native Jelly data from this TV.",
+    "value": "Sign out and remove JellyMuse TV data from this TV.",
     "description": "Settings, account, onboarding or privacy UI: settings.consent.delete_detail"
   },
   "settings.consent.errors_subtitle": {
@@ -385,7 +385,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.consent.analytics_subtitle"
   },
   "settings.consent.policy_subtitle": {
-    "value": "How Native Jelly handles local data, your Jellyfin server and optional reporting.",
+    "value": "How JellyMuse TV handles local data, your Jellyfin server and optional reporting.",
     "description": "Settings, account, onboarding or privacy UI: settings.consent.policy_subtitle"
   },
   "settings.consent.crash_subtitle": {
@@ -573,7 +573,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.contact_body"
   },
   "settings.legal.ffmpeg.body": {
-    "value": "This software uses libraries from the FFmpeg project under the LGPLv2.1. FFmpeg is copyright (c) the FFmpeg developers; Native Jelly does not own FFmpeg.\n\nThe FFmpeg libraries are unmodified and loaded dynamically, and may be replaced with an interface-compatible build. The complete corresponding FFmpeg 9.0 source, exact configure line and build script are published with every Native Jelly release.",
+    "value": "This software uses libraries from the FFmpeg project under the LGPLv2.1. FFmpeg is copyright (c) the FFmpeg developers; JellyMuse TV does not own FFmpeg.\n\nThe FFmpeg libraries are unmodified and loaded dynamically, and may be replaced with an interface-compatible build. The complete corresponding FFmpeg 9.0 source, exact configure line and build script are published with every JellyMuse TV release.",
     "description": "Settings, account, onboarding or privacy UI: settings.legal.ffmpeg.body"
   },
   "settings.legal.trademarks.body": {
@@ -819,7 +819,7 @@
     "description": "Settings, Audio & subtitle languages: row title for Jellyfin's PlayDefaultAudioTrack (play the track the file marks as default even when it is not in the preferred audio language)"
   },
   "settings.playback.force_body": {
-    "value": "Bypasses playback compatibility checks and always uses original quality. Playback may have no sound, display incorrectly, freeze, or crash the app. Native Jelly will not automatically switch to compatible playback and may not recover gracefully.\n\nEnable this only if you understand these risks and know how to restart the app and return Direct Play to Auto.",
+    "value": "Bypasses playback compatibility checks and always uses original quality. Playback may have no sound, display incorrectly, freeze, or crash the app. JellyMuse TV will not automatically switch to compatible playback and may not recover gracefully.\n\nEnable this only if you understand these risks and know how to restart the app and return Direct Play to Auto.",
     "description": "Settings, consent or sign-in UI: settings.playback.force_body"
   },
   "settings.playback.force_note": {
@@ -1019,7 +1019,7 @@
     "description": "Title of the alert offered after a different app language was saved."
   },
   "settings.language.restart_body": {
-    "value": "The new language applies when Native Jelly restarts.",
+    "value": "The new language applies when JellyMuse TV restarts.",
     "description": "Body of that alert: the language changes only when the app starts again."
   },
   "settings.language.restart_now": {
@@ -1222,7 +1222,7 @@
     "description": "Account menu row and Who's watching tile: sign another person in to the same Jellyfin server"
   },
   "settings.account.loading": {
-    "value": "Your account is still loading. If this stays, restart Native Jelly.",
+    "value": "Your account is still loading. If this stays, restart JellyMuse TV.",
     "description": "Account menu note shown while the app's saved sign-in cannot be read yet (its storage service has not answered); Settings is still offered below it"
   },
   "settings.account.sign_out_of": {

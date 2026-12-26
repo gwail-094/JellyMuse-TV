@@ -659,7 +659,9 @@ fn built_key(srv: ServerId, path: &str, w: c_int, h: c_int, png: bool) -> Option
         })
     };
     let s = memo.get_or_build(srv.raw(), path, w, h, png, c.token_gen(), || {
-        if crate::jf::trickplay::Request::parse(path).is_some() { return path.to_owned(); }
+        if crate::jf::trickplay::Request::parse(path).is_some() || path.starts_with(crate::jf::seerr::POSTER_PREFIX) {
+            return path.to_owned();
+        }
         transcode_request(c, path, w, h, png)
     });
     if s.len() > KEY_MAX {

@@ -22,6 +22,7 @@ pub(crate) mod consent;
 pub(crate) mod collection;
 pub(crate) mod detail;
 pub(crate) mod person;
+pub(crate) mod discover;
 pub(crate) mod favourites;
 pub(crate) mod livetv;
 pub(crate) mod playlists;

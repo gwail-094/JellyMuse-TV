@@ -94,6 +94,8 @@ impl ChromeSnapshot {
                 // Favourites is the same signed-in server's; with none, the page says so itself.
                 self.labels.push(nj_platform::i18n::msg::jellyfin_favourites_title().into());
                 self.keys.push(HomeTab::Favourites.strip_elem());
+                self.labels.push(nj_platform::i18n::msg::jellyfin_discover_title().into());
+                self.keys.push(HomeTab::Discover.strip_elem());
             }
             self.labels.push(String::new());
             self.keys.push(HomeTab::Search.strip_elem());
@@ -200,7 +202,7 @@ mod tests {
             let mut snapshot = ChromeSnapshot::default();
             snapshot.note_live_tv(true);
             snapshot.refresh_tabs(&measure, directory.view(), true);
-            assert_eq!(snapshot.labels.len(), 8, "premise: every pill");
+            assert_eq!(snapshot.labels.len(), 9, "premise: every pill");
             let mut members = Vec::new();
             snapshot.members(0, None, 0.0, &mut members);
             let right = members.iter().map(|m| m.drawn.x + m.drawn.w).fold(0.0, f32::max) + widgets::TAB_TRACK_PAD;
@@ -262,7 +264,7 @@ mod tests {
         let mut snapshot = ChromeSnapshot::default();
         let measure = crate::ui::fixture::FixtureMeasure;
         snapshot.refresh_tabs(&measure, directory.view(), true);
-        let order = [HomeTab::Home, HomeTab::Shows, HomeTab::Playlists, HomeTab::Favourites, HomeTab::Search];
+        let order = [HomeTab::Home, HomeTab::Shows, HomeTab::Playlists, HomeTab::Favourites, HomeTab::Discover, HomeTab::Search];
         assert_eq!(snapshot.keys, order.map(HomeTab::strip_elem));
         assert_eq!(snapshot.labels[2], nj_platform::i18n::msg::jellyfin_playlist_title());
         assert_eq!(snapshot.labels[3], nj_platform::i18n::msg::jellyfin_favourites_title());
@@ -285,7 +287,7 @@ mod tests {
         snapshot.note_live_tv(true);
         snapshot.refresh_tabs(&measure, directory.view(), true);
         let order = [HomeTab::Home, HomeTab::Movies, HomeTab::LiveTv, HomeTab::Playlists, HomeTab::Favourites,
-            HomeTab::Search];
+            HomeTab::Discover, HomeTab::Search];
         assert_eq!(snapshot.keys, order.map(HomeTab::strip_elem));
         assert_eq!(snapshot.labels[2], nj_platform::i18n::msg::widgets_player_live_tv());
         assert_eq!(HomeTab::from_strip_elem(HomeTab::LiveTv.strip_elem()), Some(HomeTab::LiveTv));
@@ -304,7 +306,7 @@ mod tests {
         let measure = crate::ui::fixture::FixtureMeasure;
         snapshot.refresh_tabs(&measure, directory.view(), true);
         let order = [HomeTab::Home, HomeTab::Movies, HomeTab::Shows, HomeTab::Others, HomeTab::Playlists,
-            HomeTab::Favourites, HomeTab::Search];
+            HomeTab::Favourites, HomeTab::Discover, HomeTab::Search];
         assert_eq!(snapshot.keys, order.map(HomeTab::strip_elem));
         assert_eq!(snapshot.labels[3], nj_platform::i18n::msg::browse_kind_others());
         assert_eq!(snapshot.library_selection(SecKind::Other), 3);
