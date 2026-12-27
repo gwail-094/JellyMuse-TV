@@ -31,6 +31,7 @@ pub(super) fn ordinal(kind: Kind) -> u32 {
         Kind::Episode => 2,
         Kind::Person => 3,
         Kind::Collection => 4,
+        Kind::Request => 5,
     }
 }
 pub(super) fn group(kind: Kind) -> GroupId {
@@ -138,7 +139,7 @@ mod tests {
     }
 
     const OPEN: fn(usize) -> f32 = |_| 1.0;
-    const ALL: [Kind; 5] = crate::search::KINDS;
+    const ALL: [Kind; 6] = crate::search::KINDS;
 
     #[test]
     fn the_reserved_caption_band_holds_the_block_the_shared_component_draws() {

@@ -99,7 +99,7 @@ fn person(p: &BaseItemDto) -> Person {
 
 /// The server's id for `id`: a row's decimal key resolves through the interning table, an item id
 /// (with or without dashes) is normalized. `None` for anything else.
-fn item_guid(id: &str) -> Option<String> {
+pub(super) fn item_guid(id: &str) -> Option<String> {
     super::ids::guid_of_key(id).or_else(|| {
         let guid = super::ids::normalize(id);
         (guid.len() == 32).then_some(guid)

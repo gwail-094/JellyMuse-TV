@@ -518,6 +518,10 @@ pub(crate) fn commit_track(
     use crate::appkit::track_menu::TrackCommit;
     match commit {
         TrackCommit::Audio(audio) => crate::route::commit_audio_selection(ps, audio),
+        TrackCommit::Spatialization(on) => {
+            nj_platform::devcaps::set_spatialization(on);
+            crate::route::reload_audio_processing(ps);
+        }
         TrackCommit::ClearDialogue(on) => {
             nj_platform::devcaps::set_clear_dialogue(on);
             crate::route::reload_audio_processing(ps);

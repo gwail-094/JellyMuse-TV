@@ -42,6 +42,13 @@ use super::registry::{word, AppFx, AppLike, JfAuthCmd, JfAuthReply, LoopReq};
 
 pub(crate) const SHAPE: &str = "JfUsersScreen{entry:u32,users:u32,active:Option<u32>,checking:Option<u32>}";
 
+/// A person already picked elsewhere (the profile menu): the screen opens on their check.
+static PICKED: std::sync::Mutex<Option<u8>> = std::sync::Mutex::new(None);
+
+pub(crate) fn pick_on_open(index: u8) {
+    *PICKED.lock().unwrap_or_else(|e| e.into_inner()) = Some(index);
+}
+
 /// The *Add user* tile's element; a person's element is their position in the roster.
 const ADD: u32 = 1000;
 const GROUP: GroupId = GroupId(0);
@@ -355,6 +362,12 @@ impl<H: AppLike> Machine<H> for JfUsersScreen {
         match ev {
             ScreenEvent::Mount => self.reseat(self.first(), fx),
             ScreenEvent::Tick(t) => {
+                if let Some(index) = PICKED.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                    if usize::from(index) < self.people.len() {
+                        self.reseat(u32::from(index), fx);
+                        self.activate(u32::from(index), fx);
+                    }
+                }
                 self.drain(fx);
                 if self.checking.is_some() {
                     self.spin_ms = self.spin.advance(*t, &mut fx.present());

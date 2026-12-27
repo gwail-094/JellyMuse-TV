@@ -52,6 +52,8 @@ pub(crate) struct Title {
     /// A [`POSTER_PREFIX`] path, empty when TMDB has no poster.
     pub poster: String,
     pub availability: Availability,
+    /// The server's own item for it, as a row key; empty when Seerr does not name one.
+    pub rk: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,6 +61,49 @@ pub(crate) struct Season {
     pub number: i64,
     pub episodes: i64,
     pub availability: Availability,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Episode {
+    pub number: i64,
+    pub name: String,
+    /// `YYYY-MM-DD`, empty when not announced.
+    pub aired: String,
+}
+
+/// What a show has aired that the server does not have.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct News {
+    pub tmdb: i64,
+    /// Seasons newer than any on the server, not yet asked for.
+    pub new_seasons: Vec<i64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Filled {
+    Requested,
+    Failed,
+}
+
+/// What a browse page is narrowed to. Each pick is (value sent, name shown).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Filters {
+    pub sort: Option<(String, String)>,
+    pub genre: Option<(String, String)>,
+    pub provider: Option<(String, String)>,
+    /// The country the provider list is read for; `None` until it is known.
+    pub region: Option<(String, String)>,
+    pub language: Option<(String, String)>,
+}
+
+/// A list a filter is picked from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Choices {
+    Genres { show: bool },
+    Providers { show: bool, region: String },
+    Languages,
+    /// The server's own streaming country.
+    Region,
 }
 
 /// The five shelves of the Discover page. `None`: that read failed.
@@ -74,10 +119,17 @@ pub(crate) struct Shelves {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Ask {
     Browse,
+    /// One page of every movie, or every show: filtered, or searched when `query` is not empty.
+    Page { show: bool, page: u32, query: String, filters: Filters },
+    Choices(Choices),
     Search(String),
     /// A show's seasons.
     Seasons(i64),
+    Episodes { tmdb: i64, season: i64 },
     Movie(i64),
+    /// What the server's show (a row key or item id) is missing.
+    News(String),
+    Fill(News),
     Show { tmdb: i64, seasons: Vec<i64> },
 }
 
@@ -104,9 +156,15 @@ pub(crate) enum Outcome {
 pub(crate) enum Answer {
     Unusable(Unusable),
     Shelves(Shelves),
+    /// The titles (`None`: the read failed) and whether more pages follow.
     Found { query: String, titles: Option<Vec<Title>> },
+    Page { page: u32, titles: Option<Vec<Title>>, more: bool },
+    Choices(Choices, Vec<(String, String)>),
     Seasons { tmdb: i64, seasons: Option<Vec<Season>> },
+    Episodes { tmdb: i64, season: i64, episodes: Option<Vec<Episode>> },
     Requested { tmdb: i64, outcome: Outcome },
+    News(Option<News>),
+    Filled(Filled),
 }
 
 #[derive(Deserialize)]
@@ -150,6 +208,16 @@ fn availability(info: &Value) -> Availability {
 
 /// One result as a title; `None` for a person, or anything without an id and a name. A list of one
 /// kind may leave `mediaType` out, so the name field decides.
+/// The row key of the server item Seerr's `mediaInfo` names, or empty.
+fn library_key(info: &Value) -> String {
+    let id = super::ids::normalize(text(info, "jellyfinMediaId"));
+    if id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        super::ids::rating_key(&id)
+    } else {
+        String::new()
+    }
+}
+
 fn title(v: &Value) -> Option<Title> {
     let show = match text(v, "mediaType") {
         "movie" => false,
@@ -172,6 +240,7 @@ fn title(v: &Value) -> Option<Title> {
             String::new()
         },
         availability: v.get("mediaInfo").map(availability).unwrap_or_default(),
+        rk: v.get("mediaInfo").map(library_key).unwrap_or_default(),
     };
     (out.tmdb > 0 && !out.name.is_empty()).then_some(out)
 }
@@ -224,6 +293,71 @@ fn seasons(body: &[u8]) -> Option<Vec<Season>> {
     )
 }
 
+/// One season's episodes.
+fn episodes(body: &[u8]) -> Option<Vec<Episode>> {
+    let season: Value = serde_json::from_slice(body).ok()?;
+    let list = season.get("episodes")?.as_array()?;
+    Some(list.iter()
+        .map(|e| Episode { number: number(e, "episodeNumber"), name: text(e, "name").to_owned(),
+            aired: text(e, "airDate").to_owned() })
+        .filter(|e| e.number > 0)
+        .collect())
+}
+
+/// The calendar date `days` after 1970-01-01, as `YYYY-MM-DD`.
+fn date(days: i64) -> String {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+fn server_json(session: &SignedIn, path: String) -> Option<Value> {
+    serde_json::from_slice(&session.send(Method::Get, &path, None).ok()?).ok()
+}
+
+fn news(session: &SignedIn, key: &str) -> Option<News> {
+    let guid = super::favourites::item_guid(key)?;
+    let item = server_json(session, format!("/Items/{guid}?userId={}", session.user))?;
+    let tmdb: i64 = text(item.get("ProviderIds")?, "Tmdb").parse().ok()?;
+    let held = server_json(session, format!("/Shows/{guid}/Episodes?userId={}", session.user))?;
+    // Season number to the server's season id and the episode numbers it has.
+    // The season numbers the server has anything of.
+    let owned: std::collections::BTreeSet<i64> = held.get("Items")?.as_array()?.iter()
+        .filter(|e| number(e, "IndexNumber") > 0 && text(e, "LocationType") != "Virtual")
+        .map(|e| number(e, "ParentIndexNumber"))
+        .filter(|season| *season > 0)
+        .collect();
+    let newest = *owned.iter().next_back()?;
+    let listed = get(session, &format!("tv/{tmdb}")).and_then(|b| seasons(&b))?;
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    // Strictly before today, so no time zone makes an unaired episode count.
+    let today = date((secs / 86_400) as i64);
+    let aired = |e: &Episode| !e.aired.is_empty() && e.aired.as_str() < today.as_str();
+    let read = |n: i64| get(session, &format!("tv/{tmdb}/season/{n}")).and_then(|b| episodes(&b));
+    let new_seasons: Vec<i64> = listed.into_iter()
+        .filter(|s| s.number > newest && !s.availability.settled())
+        .filter(|s| read(s.number).is_some_and(|l| l.iter().any(aired)))
+        .map(|s| s.number)
+        .collect();
+    (!new_seasons.is_empty()).then_some(News { tmdb, new_seasons })
+}
+
+/// Ask Seerr for the new seasons.
+fn fill(session: &SignedIn, news: News) -> Filled {
+    let body = json!({ "mediaType": "tv", "mediaId": news.tmdb, "seasons": news.new_seasons });
+    match request(session, body) {
+        Outcome::Sent | Outcome::Already => Filled::Requested,
+        _ => Filled::Failed,
+    }
+}
+
 fn get(session: &SignedIn, path: &str) -> Option<Vec<u8>> {
     session.send(Method::Get, &format!("{BASE}/{path}"), None).ok()
 }
@@ -272,6 +406,74 @@ fn browse(session: &SignedIn) -> Shelves {
     Shelves { trending, movies, shows, upcoming_movies, upcoming_shows }
 }
 
+/// The route and query of one browse page.
+fn page_path(show: bool, page: u32, query: &str, f: &Filters, today: &str) -> String {
+    if !query.is_empty() {
+        return format!("search?query={}&page={page}", encoded(query));
+    }
+    let mut out = format!("discover/{}?page={page}", if show { "tv" } else { "movies" });
+    let mut add = |key: &str, value: &str| out.push_str(&format!("&{key}={}", encoded(value)));
+    if let Some((sort, _)) = &f.sort {
+        add("sortBy", sort);
+        // Newest first would otherwise open on what is years from release, and best rated on
+        // what three people have voted for.
+        if sort.starts_with("primary_release_date") { add("primaryReleaseDateLte", today); }
+        if sort.starts_with("first_air_date") { add("firstAirDateLte", today); }
+        if sort.starts_with("vote_average") { add("voteCountGte", "200"); }
+    }
+    if let Some((id, _)) = &f.genre { add("genre", id); }
+    if let Some((code, _)) = &f.language { add("language", code); }
+    if let (Some((id, _)), Some((region, _))) = (&f.provider, &f.region) {
+        add("watchProviders", id);
+        add("watchRegion", region);
+    }
+    out
+}
+
+fn browse_page(session: &SignedIn, show: bool, page: u32, query: &str, filters: &Filters) -> Answer {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let body = get(session, &page_path(show, page, query, filters, &date((secs / 86_400) as i64)));
+    let more = body.as_deref()
+        .and_then(|b| serde_json::from_slice::<Value>(b).ok())
+        .is_some_and(|v| number(&v, "totalPages") > i64::from(page));
+    let titles = body.and_then(|b| titles(&b)).map(|all| all.into_iter().filter(|t| t.show == show).collect());
+    Answer::Page { page, titles, more }
+}
+
+fn choices(session: &SignedIn, what: &Choices) -> Vec<(String, String)> {
+    let media = |show: &bool| if *show { "tv" } else { "movie" };
+    let path = match what {
+        Choices::Genres { show } => format!("discover/genreslider/{}", media(show)),
+        Choices::Providers { show, region } => format!("filters/watchproviders/{}?watchRegion={region}", media(show)),
+        Choices::Languages => "filters/languages".into(),
+        Choices::Region => "streaming-region".into(),
+    };
+    let Some(v) = get(session, &path).and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { return Vec::new() };
+    if *what == Choices::Region {
+        let code = text(&v, "region");
+        return (code.len() == 2).then(|| (code.to_owned(), code.to_owned())).into_iter().collect();
+    }
+    let mut list: Vec<&Value> = v.as_array().map(|a| a.iter().collect()).unwrap_or_default();
+    if matches!(what, Choices::Providers { .. }) {
+        list.sort_by_key(|p| p.get("displayPriority").and_then(Value::as_i64).unwrap_or(i64::MAX));
+    }
+    let mut out: Vec<(String, String)> = list.into_iter().filter_map(|item| {
+        let (value, name) = if *what == Choices::Languages {
+            (text(item, "iso_639_1").to_owned(), text(item, "english_name").to_owned())
+        } else {
+            (number(item, "id").to_string(), text(item, "name").to_owned())
+        };
+        (!name.is_empty() && !value.is_empty() && value != "0" && value != "xx").then_some((value, name))
+    }).collect();
+    if *what == Choices::Languages {
+        // The likely picks first, the other hundred and eighty by name.
+        const FIRST: [&str; 12] = ["en", "de", "fr", "es", "it", "tr", "sq", "ar", "ja", "ko", "zh", "hi"];
+        out.sort_by_key(|(code, name)| (FIRST.iter().position(|f| f == code).unwrap_or(FIRST.len()), name.clone()));
+    }
+    out.truncate(200);
+    out
+}
+
 /// A search term as a query value.
 fn encoded(term: &str) -> String {
     term.bytes()
@@ -290,6 +492,11 @@ pub(crate) fn run(sid: ServerId, ask: Ask) -> Option<Answer> {
             Err(why) => Answer::Unusable(why),
             Ok(()) => Answer::Shelves(browse(&session)),
         },
+        Ask::Page { show, page, query, filters } => browse_page(&session, show, page, &query, &filters),
+        Ask::Choices(what) => {
+            let list = choices(&session, &what);
+            Answer::Choices(what, list)
+        }
         Ask::Search(query) => {
             let titles = get(&session, &format!("search?query={}&page=1", encoded(&query))).and_then(|b| titles(&b));
             Answer::Found { query, titles }
@@ -298,6 +505,13 @@ pub(crate) fn run(sid: ServerId, ask: Ask) -> Option<Answer> {
             tmdb,
             seasons: get(&session, &format!("tv/{tmdb}")).and_then(|b| seasons(&b)),
         },
+        Ask::Episodes { tmdb, season } => Answer::Episodes {
+            tmdb,
+            season,
+            episodes: get(&session, &format!("tv/{tmdb}/season/{season}")).and_then(|b| episodes(&b)),
+        },
+        Ask::News(key) => Answer::News(news(&session, &key)),
+        Ask::Fill(found) => Answer::Filled(fill(&session, found)),
         Ask::Movie(tmdb) => Answer::Requested {
             tmdb,
             outcome: request(&session, json!({ "mediaType": "movie", "mediaId": tmdb })),
@@ -345,5 +559,16 @@ mod tests {
     #[test]
     fn a_search_term_is_encoded() {
         assert_eq!(encoded("the & one"), "the%20%26%20one");
+    }
+
+    #[test]
+    fn a_browse_page_asks_for_what_was_picked() {
+        let pick = |v: &str| Some((v.to_owned(), String::new()));
+        assert_eq!(page_path(false, 2, "", &Filters::default(), "2026-12-26"), "discover/movies?page=2");
+        let f = Filters { sort: pick("first_air_date.desc"), genre: pick("18"), provider: pick("8"),
+            region: pick("DE"), language: pick("ja") };
+        assert_eq!(page_path(true, 1, "", &f, "2026-12-26"),
+            "discover/tv?page=1&sortBy=first_air_date.desc&firstAirDateLte=2026-12-26&genre=18&language=ja&watchProviders=8&watchRegion=DE");
+        assert_eq!(page_path(true, 1, "a b", &f, "2026-12-26"), "search?query=a%20b&page=1");
     }
 }

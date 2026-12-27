@@ -1691,6 +1691,13 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
             app.bridge.browse_run(crate::stores::browse::BrowseCmd::HubsInvalidateAll);
             log("home: hubs refresh queued after playback");
         }
+        if crate::jf::refresh::tick() {
+            super::bridge::execute_endpoint_outcomes(
+                &mut app.pages,
+                app.bridge.hubs_run(crate::stores::hubs::HubsCmd::RefetchHubs).endpoints,
+            );
+            app.bridge.browse_run(crate::stores::browse::BrowseCmd::HubsInvalidateAll);
+        }
         // A controlled replay's every input is on its tape, and this is not.
         if app.boot_initial.is_none() {
             let changed = app.library_poll.tick(fr.now, matches!(app.route(), AppArg::Player));
@@ -2199,6 +2206,10 @@ fn loop_requests(app: &mut App) {
             crate::screens::registry::LoopReq::AccountSwitchUser => {
                 super::bridge::nav_root(&mut app.pages, AppArg::Profiles);
             }
+            crate::screens::registry::LoopReq::AccountPickUser(index) => {
+                crate::screens::jf_users::pick_on_open(index);
+                super::bridge::nav_root(&mut app.pages, AppArg::Profiles);
+            }
             crate::screens::registry::LoopReq::AccountAddUser => {
                 super::bridge::open_add_user(&mut app.pages, &mut app.bridge);
             }
@@ -2215,6 +2226,9 @@ fn loop_requests(app: &mut App) {
             // `(Frozen, Cached)` and never returns the page to `HostRender::Live` — the snapshot
             // survives the handover, which is what
             // `account_to_settings_never_unfreezes_the_host` pins.
+            crate::screens::registry::LoopReq::AccountRefreshLibrary => {
+                crate::jf::refresh::start(crate::catalog::current_server());
+            }
             crate::screens::registry::LoopReq::AccountSettings => {
                 super::bridge::open_settings(&mut app.pages);
             }
@@ -2714,6 +2728,7 @@ pub(crate) unsafe fn draw(app: &mut App, fr: &mut Frame) -> (i32, i32, i32, i32)
                                                      // The lab upload read-out, over everything, on every route — including the
                                                      // player, where the two branches above diverge and this one must not.
                     crate::lab::draw(app.diagnostics.frame_if_shown());
+                    super::notice::draw();
                     #[cfg(feature = "threadcheck")]
                     crate::ui::runtime_warning::draw(app.boot_initial.is_some());
                 });

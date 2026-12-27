@@ -73,6 +73,7 @@ fn cx<'a>(measure: &'a dyn nj_machine::machine::Measure, elem: Option<u32>) -> C
 
 fn bare(sid: ServerId, rk: &str) -> DetailScreen {
     let mut screen = DetailScreen {
+        news: Default::default(),
         entry: EntryId(8),
         sid,
         rk: rk.into(),

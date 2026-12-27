@@ -297,7 +297,7 @@ pub(super) fn ac3_bitrate(channels: usize) -> i64 {
 /// the Load declared as AC-3 (`player::engine::load_audio_codec`).
 pub(super) fn wants_conversion(declared: &str) -> bool {
     let id = nj_platform::devcaps::audio_codec_id(declared);
-    nj_platform::devcaps::surround_test_takes(&id) || nj_platform::devcaps::CONVERTED_AUDIO_CODECS.split(',').any(|c| c == id)
+    nj_platform::devcaps::audio_effects_take(&id) || nj_platform::devcaps::CONVERTED_AUDIO_CODECS.split(',').any(|c| c == id)
 }
 
 #[inline]
@@ -361,7 +361,7 @@ impl Converter {
             frame_size: 0,
             rate,
             in_channels: layout.nb_channels,
-            dsp: surround_dsp::Surround::new(nj_platform::devcaps::surround_test(), rate, nj_platform::devcaps::clear_dialogue()),
+            dsp: surround_dsp::Surround::new(nj_platform::devcaps::spatialization(), rate, nj_platform::devcaps::clear_dialogue()),
             bad_packets: 0,
             desc: String::new(),
             mix,
@@ -450,10 +450,6 @@ impl Converter {
             c.mix.out_name,
             bitrate / 1000
         );
-        let test = nj_platform::devcaps::surround_test();
-        if test > 0 {
-            c.desc.push_str(&format!(" [surround test: {}]", surround_dsp::NAMES.get(usize::from(test)).unwrap_or(&"?")));
-        }
         Ok(c)
     }
 

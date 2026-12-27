@@ -27,9 +27,9 @@ pub(super) struct Resources {
     scope_line: Option<CString>,
     recents: Option<crate::search::recents::RecentsSnapshot>,
     recent_runs: Vec<CString>,
-    titles: [CString; 5],
-    count_keys: [Option<(Kind, usize)>; 5],
-    counts: [CString; 5],
+    titles: [CString; 6],
+    count_keys: [Option<(Kind, usize)>; 6],
+    counts: [CString; 6],
 }
 
 impl Resources {
@@ -120,8 +120,8 @@ impl Resources {
 /// `shelves()` is compact: a kind with no results has no shelf at all. Filing counts by position in
 /// that list put every count after a missing kind one slot early, so a search with no TV Shows
 /// headed its Episodes shelf with the Cast & Crew count ("Episodes 2 people").
-fn count_keys(shelves: &[crate::search::Shelf]) -> [Option<(Kind, usize)>; 5] {
-    let mut keys = [None; 5];
+fn count_keys(shelves: &[crate::search::Shelf]) -> [Option<(Kind, usize)>; 6] {
+    let mut keys = [None; 6];
     for shelf in shelves {
         keys[layout::ordinal(shelf.kind) as usize] = Some((shelf.kind, shelf.items.len()));
     }
@@ -423,6 +423,7 @@ pub(super) fn tile<H: SearchLike>(
             Item::Media(media) => media.sid,
             Item::Tag(tag) => tag.sid,
             Item::Collection(hit) => hit.item.sid,
+            Item::Request { sid, .. } => *sid,
         };
         let handle = view
             .scope()
@@ -476,6 +477,8 @@ fn tile_art(kind: Kind, item: &Item) -> Art<'_> {
             key: &tag.thumb,
             res: (300, 300),
         },
+        (_, Item::Request { title, .. }) if title.poster.is_empty() => Art::Poster(None),
+        (_, Item::Request { sid, title }) => Art::Thumb { sid: sid.raw(), key: &title.poster, res: (342, 513) },
         (_, Item::Tag(tag)) if tag.thumb.is_empty() => Art::Poster(None),
         (_, Item::Tag(tag)) => Art::Thumb {
             sid: tag.sid.raw(),
@@ -634,6 +637,7 @@ fn subtitle(kind: Kind, item: &Item, handle: &str) -> String {
             }
         }
         Item::Media(media) if media.year > 0 => parts.push(media.year.to_string()),
+        Item::Request { title, .. } if !title.year.is_empty() => parts.push(title.year.clone()),
         // a collection is its size, in the one formatter every collection surface shares
         Item::Collection(hit) => parts.push(crate::ui::fmt::item_count(hit.item.child_count)),
         _ => {}

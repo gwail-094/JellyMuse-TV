@@ -68,16 +68,15 @@ pub const DP_AUDIO_CODECS: &str = "aac,ac3,eac3,dts";
 pub const CONVERTED_AUDIO_CODECS: &str =
     "truehd,mlp,flac,alac,vorbis,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_bluray,pcm_dvd";
 
-/// TEST BUILD: which surround variant is being compared (`surround_dsp::NAMES`); 0 is untouched.
-/// Not saved: the app starts at 0.
-static SURROUND_TEST: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+/// The player menu's Spatialization switch. Not saved: the app starts with it off.
+static SPATIALIZATION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-pub fn surround_test() -> u8 {
-    SURROUND_TEST.load(std::sync::atomic::Ordering::Relaxed)
+pub fn spatialization() -> bool {
+    SPATIALIZATION.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-pub fn set_surround_test(mode: u8) {
-    SURROUND_TEST.store(mode, std::sync::atomic::Ordering::Relaxed);
+pub fn set_spatialization(on: bool) {
+    SPATIALIZATION.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// The player menu's Clear dialogue switch. Not saved: the app starts with it off.
@@ -97,9 +96,9 @@ pub fn set_audio_keep_untouched(on: bool) {
     KEEP_UNTOUCHED.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Codecs the TV plays itself that a surround variant instead sends through the converter.
-pub fn surround_test_takes(codec: &str) -> bool {
-    (surround_test() > 0 || clear_dialogue())
+/// Codecs the TV plays itself that go through the converter while either switch is on.
+pub fn audio_effects_take(codec: &str) -> bool {
+    (spatialization() || clear_dialogue())
         && !KEEP_UNTOUCHED.load(std::sync::atomic::Ordering::Relaxed)
         && matches!(audio_codec_id(codec).as_ref(), "aac" | "ac3" | "eac3" | "dts")
 }

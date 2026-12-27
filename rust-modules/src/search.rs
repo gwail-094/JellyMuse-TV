@@ -103,12 +103,13 @@ pub(crate) const MIN_QUERY: usize = 2;
 
 /// The typed shelves, in the order they are drawn — **fixed**, never the server's ranking.
 /// `ui_kits/tv-app/SearchScreen.jsx`: "Results are ranked inside a shelf, never across them."
-pub(crate) const KINDS: [Kind; 5] = [
+pub(crate) const KINDS: [Kind; 6] = [
     Kind::Movie,
     Kind::Show,
     Kind::Episode,
     Kind::Person,
     Kind::Collection,
+    Kind::Request,
 ];
 
 /// How many shelves there are — the index space every per-source projection is keyed by.
@@ -124,6 +125,8 @@ pub(crate) enum Kind {
     /// shelf" a data question.
     Person,
     Collection,
+    /// Seerr titles that can be asked for. Not a server hub.
+    Request,
 }
 
 impl Kind {
@@ -135,6 +138,7 @@ impl Kind {
             Kind::Episode => nj_platform::i18n::msg::browse_kind_episodes(),
             Kind::Person => nj_platform::i18n::msg::browse_detail_cast(),
             Kind::Collection => nj_platform::i18n::msg::browse_kind_collections(),
+            Kind::Request => nj_platform::i18n::msg::jellyfin_discover_title(),
         }
     }
     /// The count read-out beside it — how many RESULTS are on this shelf, as one complete
@@ -157,6 +161,7 @@ impl Kind {
             Kind::Episode => &["episode"],
             Kind::Person => &["actor", "director"],
             Kind::Collection => &["collection"],
+            Kind::Request => &[],
         }
     }
 }
@@ -281,6 +286,8 @@ pub(crate) enum Item {
     /// A collection result (see [`CollectionHit`]): a full row — the normal case — or a
     /// tag-shaped row from a server that ignores `includeCollections`, converted once folded.
     Collection(CollectionHit),
+    /// A Seerr title; `sid` is the server whose plugin found it.
+    Request { sid: ServerId, title: crate::jf::seerr::Title },
 }
 
 impl Item {
@@ -289,6 +296,7 @@ impl Item {
             Item::Media(m) => &m.title,
             Item::Tag(t) => &t.name,
             Item::Collection(c) => &c.item.title,
+            Item::Request { title, .. } => &title.name,
         }
     }
     pub(crate) fn sid(&self) -> ServerId {
@@ -296,6 +304,7 @@ impl Item {
             Item::Media(m) => m.sid,
             Item::Tag(t) => t.sid,
             Item::Collection(c) => c.item.sid,
+            Item::Request { sid, .. } => *sid,
         }
     }
 
@@ -316,6 +325,7 @@ impl Item {
             Item::Tag(t) => t.fav,
             Item::Media(m) => section_is_fav(favs, m.sid, m.sec),
             Item::Collection(c) => section_is_fav(favs, c.item.sid, c.item.sec),
+            Item::Request { .. } => true,
         }
     }
 }
@@ -470,11 +480,13 @@ type Fetch = crate::stores::Fetch<Mail>;
 /// harmlessly — the old worker can still land, but only into a mailbox nothing reads any more.
 pub(crate) struct SearchAdapter {
     fetch: [Fetch; NSRC],
+    /// Seerr is asked beside the servers, so neither waits for the other.
+    seerr: Fetch,
 }
 
 impl Default for SearchAdapter {
     fn default() -> Self {
-        Self { fetch: [const { Fetch::IDLE }; NSRC] }
+        Self { fetch: [const { Fetch::IDLE }; NSRC], seerr: Fetch::IDLE }
     }
 }
 
@@ -595,6 +607,9 @@ pub(crate) struct SearchState {
     /// One per registry slot; see [`Source`]. The worker's two halves live in [`SearchAdapter`].
     src: [Source; NSRC],
 
+    /// What Seerr said about this query.
+    seerr: Source,
+
     /// This owner's memo of the built [`scope::SourceScopeSnapshot`] (`search/scope.rs`). Interior
     /// mutable because `snapshot`/`snapshot_with_directory` are reached through `&self`.
     scope_cache: scope::ScopeCache,
@@ -613,6 +628,7 @@ impl Default for SearchState {
             settle_us: 0,
             armed: false,
             src: [const { Source::EMPTY }; NSRC],
+            seerr: Source::EMPTY,
             scope_cache: scope::ScopeCache::default(),
         }
     }
@@ -885,6 +901,8 @@ fn supersede_with_directory(
         adapter.fetch[i].clear();
         state.src[i] = Source::EMPTY;
     }
+    adapter.seerr.clear();
+    state.seerr = Source::EMPTY;
 }
 
 /// Standalone fixture scope. Production always supplies the owning Bridge's retained directory;
@@ -1014,6 +1032,17 @@ fn pump_with_optional_directory(
         }
         maybe_spawn(state, adapter, i);
     }
+    let taken = crate::stores::take_landing(gate, crate::stores::StoreId::Search, || {
+        adapter.seerr.take()
+    });
+    if let Some(m) = taken {
+        if m.gen == state.gen {
+            state.seerr.status = Status::Answered;
+            state.seerr.items = m.what.unwrap_or_default();
+            landed = true;
+        }
+    }
+    maybe_spawn_seerr(state, adapter);
     // The SHELVES are rebuilt only when something landed, but the STATE is recomputed every frame:
     // it is a scan of at most NSRC statuses, and making it conditional on a landing left the one
     // case that can never produce one — an EMPTY roster — parked on `Searching` forever, which is
@@ -1022,7 +1051,12 @@ fn pump_with_optional_directory(
     if landed {
         rebuild(state);
     }
-    let sources = live_sources(state, &live);
+    let mut sources = live_sources(state, &live);
+    // Seerr holds off "No results" while it is out, and counts only if it found something.
+    let found = state.seerr.items.iter().any(|shelf| !shelf.is_empty());
+    if !live.is_empty() && (state.seerr.status == Status::Pending || found) {
+        sources.push(&state.seerr);
+    }
     let asking = terms(state.query()).is_some();
     let new_state = state_from_refs(&sources, asking);
     let moved = new_state != state.state;
@@ -1071,7 +1105,7 @@ fn record(state: &mut SearchState, i: usize, what: Option<Projection>) {
             let counts: Vec<String> = KINDS
                 .iter()
                 .enumerate()
-                .map(|(k, kind)| format!("{}={}", kind.hubs()[0], items[k].len()))
+                .map(|(k, kind)| format!("{}={}", kind.hubs().first().copied().unwrap_or("seerr"), items[k].len()))
                 .collect();
             nj_base::eventlog::log(&format!("search: q[{qlen}ch] sid={i} hubs {}", counts.join(" ")));
             // The two fields an answer decides, and `retry` is deliberately not one of them: a
@@ -1094,7 +1128,11 @@ fn live_sources<'a>(state: &'a SearchState, live: &[usize]) -> Vec<&'a Source> {
 fn rebuild(state: &mut SearchState) {
     let live = slots();
     let sources = live_sources(state, &live);
-    let shelves = merge_refs(&sources, &favs(state));
+    let mut all = sources;
+    if state.seerr.answered() {
+        all.push(&state.seerr);
+    }
+    let shelves = merge_refs(&all, &favs(state));
     let items: usize = shelves.iter().map(|s| s.items.len()).sum();
     nj_base::eventlog::log(&format!(
         "search: q[{}ch] shelves={} items={}",
@@ -1275,6 +1313,49 @@ fn maybe_spawn(state: &mut SearchState, adapter: &Arc<SearchAdapter>, i: usize) 
         // here or this source never searches again. `maybe_spawn` runs every frame, so this retries
         // by itself.
         adapter.fetch[i].release();
+    }
+}
+
+/// Ask Seerr once per settled query. Its failure is silent: the server results stand alone.
+fn maybe_spawn_seerr(state: &mut SearchState, adapter: &Arc<SearchAdapter>) {
+    if state.armed || adapter.seerr.busy() || state.seerr.status != Status::Pending {
+        return;
+    }
+    let Some(q) = terms(state.query()) else { return };
+    let q = q.to_string();
+    if cfg!(test) {
+        state.seerr.status = Status::Answered;
+        return;
+    }
+    let sids: Vec<ServerId> = slots().into_iter().map(|i| ServerId::from_raw(i as u16)).collect();
+    let gen = state.gen;
+    adapter.seerr.claim();
+    let worker_adapter = Arc::clone(adapter);
+    let spawned = nj_base::task::spawn_small("search-seerr", move || {
+        let what = catch_unwind(|| {
+            let sid = sids.into_iter().find(|sid| {
+                crate::catalog::client_for(*sid).is_some_and(|c| c.jf().is_some())
+            })?;
+            let answer = crate::jf::seerr::run(sid, crate::jf::seerr::Ask::Search(q))?;
+            let crate::jf::seerr::Answer::Found { titles: Some(titles), .. } = answer else {
+                return None;
+            };
+            let mut out: Projection = Default::default();
+            let slot = KINDS.iter().position(|k| *k == Kind::Request)?;
+            // What the library already has is on the shelves above.
+            out[slot] = titles
+                .into_iter()
+                .filter(|t| t.availability != crate::jf::seerr::Availability::Available)
+                .map(|title| Item::Request { sid, title })
+                .collect();
+            Some(out)
+        })
+        .unwrap_or(None);
+        worker_adapter.seerr.post(Mail { gen, what, partial: false }, |old| old.gen != gen && old.gen < gen);
+        nj_machine::idle::invalidate();
+    });
+    if !spawned {
+        adapter.seerr.release();
     }
 }
 

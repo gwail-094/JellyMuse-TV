@@ -74,9 +74,9 @@ fn compact_title_alpha(scroll: f32, first_top: f32, hero_visible: f32) -> f32 {
 
 const HERO_FADE: f32 = 400.0;
 /// Over how much scroll the pinned compact title leaves once the first below-hero block starts to
-/// travel. Half the hero's own fade: the title is chrome the page has already handed over, so it
-/// should be gone by the time the block above it is properly on its way.
-const COMPACT_TITLE_FADE: f32 = 200.0;
+/// travel. Barely more than the gap under the title, so the two are never drawn over each other:
+/// focusing the episodes moves the season pills up into the title's band.
+const COMPACT_TITLE_FADE: f32 = 32.0;
 const K_SCROLL: f32 = crate::ui::consts::K_SCROLL;
 const K_TAB_SCROLL: f32 = 240.0;
 
@@ -90,6 +90,61 @@ const _: () = assert!(about::ABOUT_ELEM_RANGE_END == extras::EXTRAS_ELEM_RANGE_S
 const _: () = assert!(extras::EXTRAS_ELEM_RANGE_END == collection::COLLECTION_ELEM_RANGE_START);
 const _: () = assert!(collection::COLLECTION_ELEM_RANGE_END <= FIRST_ITEM_ELEM);
 const _: () = assert!(collection::COLLECTION_ELEM_RANGE_END <= episodes::EPISODES_ELEM_RANGE_START);
+
+/// The News pill's state: what is missing, and the answer to fetching it.
+#[derive(Default)]
+struct News {
+    asked: bool,
+    receipt: Option<std::sync::mpsc::Receiver<Option<crate::jf::seerr::Answer>>>,
+    found: Option<crate::jf::seerr::News>,
+    /// What pressing it came to; `Some(None)` while on its way.
+    sent: Option<Option<crate::jf::seerr::Filled>>,
+}
+
+impl News {
+    fn send(&mut self, sid: crate::catalog::ServerId, ask: crate::jf::seerr::Ask) -> AppFx {
+        let (reply, receipt) = std::sync::mpsc::channel();
+        self.receipt = Some(receipt);
+        AppFx::Discover { sid, ask, reply }
+    }
+
+    fn poll(&mut self) -> bool {
+        use crate::jf::seerr::{Answer, Filled};
+        let Some(Ok(answer)) = self.receipt.as_ref().map(|r| r.try_recv()) else { return false };
+        self.receipt = None;
+        match answer {
+            Some(Answer::News(found)) => {
+                self.found = found;
+                self.sent = None;
+            }
+            Some(Answer::Filled(how)) => self.sent = Some(Some(how)),
+            _ => self.sent = self.sent.map(|_| Some(Filled::Failed)),
+        }
+        true
+    }
+
+    /// What to fetch, if a press should start fetching.
+    fn press(&mut self) -> Option<crate::jf::seerr::News> {
+        use crate::jf::seerr::Filled;
+        if !matches!(self.sent, None | Some(Some(Filled::Failed))) {
+            return None;
+        }
+        let found = self.found.clone()?;
+        self.sent = Some(None);
+        Some(found)
+    }
+
+    fn label(&self) -> Option<&'static std::ffi::CStr> {
+        use crate::jf::seerr::Filled;
+        self.found.as_ref()?;
+        Some(match self.sent {
+            None => c"New season: request",
+            Some(None) => c"Sending...",
+            Some(Some(Filled::Requested)) => c"Requested",
+            Some(Some(Filled::Failed)) => c"Failed: try again",
+        })
+    }
+}
 
 /// Where a series is to be shown once its item is here: the season a card opened it at, or the
 /// episode playback ended on.
@@ -202,6 +257,8 @@ pub(crate) struct DetailScreen {
     /// The page item's Jellyfin favourite mark, behind the hero's Favourite disc. Read when the
     /// page is entered; not logical state (see [`FavouriteMark`](crate::screens::registry::FavouriteMark)).
     favourite: crate::screens::registry::FavouriteMark,
+    /// The News pill of a Jellyfin show.
+    news: News,
     /// The hero row did not fit at rest ([`hero::row_fits`]) and is drawn compact. Once set it
     /// is kept for this page. Only a control that arrives later, such as *Also available*, can still
     /// set it; moving the focus never does ([`Self::settle_row`]). Presentation, not logical state.
@@ -428,6 +485,7 @@ impl DetailScreen {
             ctl_pop: CtlPop::new(),
             disc_unfurl: [Spring::at(0.0); hero::DISC_SLOTS],
             favourite: Default::default(),
+            news: Default::default(),
             row_compact: false,
             pointer_focus: false,
             season_metrics: season::Metrics::new(),
@@ -1653,12 +1711,22 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Machine<H> for Det
             ScreenEvent::Tick(t) => {
                 self.tick(*t, cx, fx);
                 self.settle_row(cx.measure, meta);
+                if !self.news.asked && self.jellyfin() && self.detail(meta).is_some_and(|d| d.kind == "show") {
+                    self.news.asked = true;
+                    let ask = crate::jf::seerr::Ask::News(self.rk.clone());
+                    fx.push(Fx::App(self.news.send(self.sid, ask)));
+                }
+                if self.news.poll() {
+                    fx.invalidate(Provenance::Landing(fx.from()));
+                }
                 if self.favourite.poll() {
                     fx.invalidate(Provenance::Landing(fx.from()));
                 }
                 Handled::Yes
             }
             ScreenEvent::Enter(_) => {
+                // Look again on the way back: an episode may have arrived.
+                self.news.asked = false;
                 if self.jellyfin() {
                     if let Some(read) = self.favourite.read(self.sid, &self.rk) {
                         fx.push(Fx::App(read));
@@ -2532,6 +2600,14 @@ impl DetailScreen {
                         .scale(scale)
                         .draw(&Env::inert(), p)
                 }
+                hero::HeroCtl::News => {
+                    Button::new(self.news.label().unwrap_or(c"").as_ptr(), theme::size::BODY, rect)
+                        .focused(focused)
+                        .palette(palette)
+                        .ground(ground)
+                        .scale(scale)
+                        .draw(&Env::inert(), p)
+                }
                 hero::HeroCtl::Alt | hero::HeroCtl::Version | hero::HeroCtl::Tracks if !self.row_compact => {
                     let label = match ctl {
                         hero::HeroCtl::Alt => hero::alt_label(),
@@ -2560,7 +2636,7 @@ impl DetailScreen {
                         hero::HeroCtl::Version => crate::ui::icons::Icon::Collection,
                         hero::HeroCtl::Tracks => crate::ui::icons::Icon::Cc,
                         hero::HeroCtl::Alt => crate::ui::icons::Icon::Server,
-                        hero::HeroCtl::Play => unreachable!(),
+                        hero::HeroCtl::Play | hero::HeroCtl::News => unreachable!(),
                     };
                     let mut button = CircleButton::new(c"".as_ptr())
                         .icon(icon)
@@ -3517,6 +3593,7 @@ impl DetailScreen {
             alt: self.alt_available(meta),
             mark,
             favourite: self.favourite.known().is_some() && self.can_be_favourite(meta),
+            news: self.news.label(),
         }
     }
 
@@ -3699,6 +3776,13 @@ impl DetailScreen {
             }
             hero::HeroCtl::Play => {
                 self.play_hero(false, fx, meta);
+            }
+            hero::HeroCtl::News => {
+                if let Some(found) = self.news.press() {
+                    let ask = crate::jf::seerr::Ask::Fill(found);
+                    fx.push(Fx::App(self.news.send(self.sid, ask)));
+                    fx.invalidate(Provenance::Input);
+                }
             }
             hero::HeroCtl::Favourite => {
                 if self.hero_set(meta).favourite {

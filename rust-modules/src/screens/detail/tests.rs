@@ -88,6 +88,7 @@ fn cx<'a>(measure: &'a dyn nj_machine::machine::Measure, elem: Option<u32>) -> C
 // and legacy panels. Require the caller's guard; acquiring one here would deadlock install().
 fn bare(_guard: &nj_base::testlock::Serial, sid: ServerId, rk: &str) -> DetailScreen {
     let mut screen = DetailScreen {
+        news: Default::default(),
         entry: EntryId(7),
         sid,
         rk: rk.into(),
@@ -900,7 +901,7 @@ fn hero_focus_follows_its_control_when_the_set_grows_under_it() {
 
 #[test]
 fn hero_focus_survives_a_control_appearing_in_the_middle_of_the_row() {
-    let before = hero::HeroSet {
+    let before = hero::HeroSet { news: None,
         restart: true,
         shuffle: false,
         trailer: false,
@@ -951,7 +952,7 @@ fn restart_drops_the_resume_both_play_paths_bake_in() {
 #[test]
 fn a_pointer_lands_on_the_capsule_the_unfurl_drew() {
     let y = 812.0;
-    let set = hero::HeroSet {
+    let set = hero::HeroSet { news: None,
         restart: true,
         shuffle: false,
         trailer: false,
@@ -966,7 +967,7 @@ fn a_pointer_lands_on_the_capsule_the_unfurl_drew() {
     assert_eq!(hero::ctl_at(set, index - 1), Some(hero::HeroCtl::Restart));
     for unfurl in [0.2, 0.6, 1.0] {
         let disc = hero::disc_caps_at(set, 230.0, 0.0, 0.0, [0.0, 0.0, unfurl, 0.0], [201.0, 0.0, 267.0, 0.0]);
-        let widths = hero::HeroWidths {
+        let widths = hero::HeroWidths { news: 0.0,
             open: [0.0; hero::DISC_SLOTS],
             pill: 230.0,
             version: 0.0,

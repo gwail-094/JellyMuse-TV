@@ -47,7 +47,7 @@ use crate::ui::screen::{
     Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable, GroupKind, GroupSpec,
     Hover, Placed, RenderStrategy, Screen, ScreenEvent, Scrim, Seat, Step, Stop,
 };
-use crate::ui::table::{Row, Section, TableView};
+use crate::ui::table::{Row, RowAvatar, Section, TableView};
 use crate::ui::Rect;
 
 /// What the highlighted row does on OK.
@@ -70,10 +70,12 @@ pub(crate) enum Action {
     /// (`docs/lab-diagnostics.md` §7). Never offered in any other build —
     /// [`nj_platform::labcfg::menu_row_enabled`] is `false` at compile time.
     SendDiagnostics,
-    /// **Jellyfin: Switch user** — the who's-watching screen. Offered when another user is kept.
-    SwitchUser,
+    /// **Jellyfin: another kept user**, by their position in the roster. One press switches to them.
+    User(u8),
     /// **Jellyfin: Add user** — sign another person in to the same server.
     AddUser,
+    /// **Jellyfin: Refresh library** — scan, then say whether anything new arrived.
+    RefreshLibrary,
 }
 
 /// A row's identity IS its action. Its focus key is hand-assigned, never the enum's discriminant,
@@ -86,8 +88,9 @@ impl FormId for Action {
             Action::SignOut => 3,
             Action::Settings => 4,
             Action::SendDiagnostics => 5,
-            Action::SwitchUser => 6,
+            Action::User(index) => 100 + u32::from(*index),
             Action::AddUser => 7,
+            Action::RefreshLibrary => 8,
         })
     }
 }
@@ -102,6 +105,8 @@ impl Action {
 
 /// The pinned ~24px corner radius.
 const PANEL_RAD: f32 = 24.0;
+/// As tall as the menu gets before it scrolls; inside the overscan frame under the chip.
+const PANEL_MAX_H: f32 = 860.0;
 
 pub(crate) const SHAPE: &str =
     "AccountMenu{header:str,rows:[u32],sel:u32,table:TableViewMotion}";
@@ -129,8 +134,18 @@ struct JfAccount {
     name: String,
     /// The server's own name (server text).
     server: String,
-    /// Someone else is kept on this television, so there is someone to switch to.
-    others: bool,
+    /// Everyone else kept on this television.
+    others: Vec<Other>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Other {
+    /// Their position in the roster.
+    index: u8,
+    id: String,
+    name: String,
+    /// Their picture's artwork path (`""`: none).
+    picture: String,
 }
 
 impl JfAccount {
@@ -141,7 +156,15 @@ impl JfAccount {
         Some(Self {
             name: if me.user_name.is_empty() { me.server_name.clone() } else { me.user_name.clone() },
             server: me.server_name.clone(),
-            others: roster.users.len() > 1,
+            others: roster.users.iter().enumerate()
+                .filter(|(_, u)| !u.same_user(me))
+                .map(|(i, u)| Other {
+                    index: i as u8,
+                    id: u.user_id.clone(),
+                    name: if u.user_name.trim().is_empty() { u.user_id.clone() } else { u.user_name.clone() },
+                    picture: u.image(),
+                })
+                .collect(),
         })
     }
 }
@@ -198,8 +221,10 @@ fn label(a: Action) -> &'static str {
         Action::SignOut => nj_platform::i18n::msg::settings_account_sign_out(),
         Action::Settings => nj_platform::i18n::msg::settings_account_settings(),
         Action::SendDiagnostics => nj_platform::i18n::msg::settings_account_diagnostics(),
-        Action::SwitchUser => nj_platform::i18n::msg::settings_account_switch_user(),
+        // Their row is named for them, not for the action.
+        Action::User(_) => "",
         Action::AddUser => nj_platform::i18n::msg::settings_account_add_user(),
+        Action::RefreshLibrary => "Refresh library",
     }
 }
 
@@ -239,21 +264,25 @@ fn account_form(inputs: &AccountInputs) -> (String, Form<Action, Action, Infalli
 fn jellyfin_form(jf: &JfAccount, lab: bool) -> (String, Form<Action, Action, Infallible>) {
     let header = if jf.server.is_empty() || jf.server == jf.name { jf.name.clone() } else { format!("{} · {}", jf.name, jf.server) };
     let mut sec = FormSection::from_head(Section::new(header.clone()).server_header());
-    let rows = [
-        (Action::SwitchUser, jf.others),
-        (Action::AddUser, true),
-        (Action::SignOut, true),
-        (Action::Settings, true),
-        (Action::SendDiagnostics, lab),
-    ];
-    for (action, offered) in rows {
-        let row = if action == Action::SignOut {
-            Row::new(nj_platform::i18n::msg::settings_account_sign_out_of(&jf.name)).server_label().destructive(true)
-        } else {
-            action_row(action)
-        };
-        sec = sec.item_if(offered, action, RowKind::Button, action, row);
+    let server = crate::catalog::current_server().raw();
+    for other in &jf.others {
+        let mut row = Row::new(other.name.clone()).server_label();
+        row.avatar = Some(RowAvatar { name: other.name.clone(), id: other.id.clone(), picture: (server, other.picture.clone()) });
+        let action = Action::User(other.index);
+        sec = sec.item(action, RowKind::Button, action, row);
     }
+    if !jf.others.is_empty() {
+        sec = sec.separator();
+    }
+    sec = sec
+        .item(Action::AddUser, RowKind::Button, Action::AddUser, action_row(Action::AddUser))
+        .separator()
+        .item(Action::RefreshLibrary, RowKind::Button, Action::RefreshLibrary, action_row(Action::RefreshLibrary))
+        .item(Action::Settings, RowKind::Button, Action::Settings, action_row(Action::Settings))
+        .item_if(lab, Action::SendDiagnostics, RowKind::Button, Action::SendDiagnostics, action_row(Action::SendDiagnostics))
+        .separator()
+        .item(Action::SignOut, RowKind::Button, Action::SignOut,
+            Row::new(nj_platform::i18n::msg::settings_account_sign_out_of(&jf.name)).server_label().destructive(true));
     (header, Form::new().section(sec))
 }
 
@@ -277,7 +306,7 @@ fn pending_form() -> (String, Form<Action, Action, Infallible>) {
 /// anyone out.
 fn action_row(a: Action) -> Row {
     Row::new(label(a))
-        .chevron(matches!(a, Action::ChangeProfile | Action::SignIn | Action::Settings | Action::SwitchUser | Action::AddUser))
+        .chevron(matches!(a, Action::ChangeProfile | Action::SignIn | Action::Settings | Action::AddUser))
         .destructive(matches!(a, Action::SignOut))
 }
 
@@ -290,7 +319,7 @@ fn panel_rect(table: &TableView, measure: &dyn nj_machine::machine::Measure) -> 
     let pw = table.menu_panel_width(measure);
     let px = crate::ui::consts::MARGIN_X;
     let py = 154.0f32;
-    let ph = table.measured_height().clamp(120.0, 440.0);
+    let ph = table.measured_height().clamp(120.0, PANEL_MAX_H);
     Rect::new(px, py, pw, ph)
 }
 
@@ -302,7 +331,7 @@ pub(crate) fn overscan_rects(out: &mut Vec<(&'static str, crate::ui::Rect)>) {
     let r = panel_rect(&TableView::new(), &crate::ui::fixture::FixtureMeasure);
     out.push((
         "account menu panel",
-        crate::ui::Rect::new(r.x, r.y, crate::ui::table::MENU_MAX_W, 440.0),
+        crate::ui::Rect::new(r.x, r.y, crate::ui::table::MENU_MAX_W, PANEL_MAX_H),
     ));
 }
 
@@ -391,8 +420,9 @@ impl AccountMenuScreen {
             Action::SignOut => LoopReq::AccountSignOut,
             Action::Settings => LoopReq::AccountSettings,
             Action::SendDiagnostics => LoopReq::AccountSendDiagnostics,
-            Action::SwitchUser => LoopReq::AccountSwitchUser,
+            Action::User(index) => LoopReq::AccountPickUser(index),
             Action::AddUser => LoopReq::AccountAddUser,
+            Action::RefreshLibrary => LoopReq::AccountRefreshLibrary,
         });
         if let Some(req) = req {
             fx.push(Fx::App(AppFx::Loop(req)));
@@ -1034,7 +1064,8 @@ mod tests {
     }
 
     fn jf(others: bool) -> JfAccount {
-        JfAccount { name: "Sam".into(), server: "Living Room".into(), others }
+        let kim = Other { index: 1, id: "u2".into(), name: "Kim".into(), picture: String::new() };
+        JfAccount { name: "Sam".into(), server: "Living Room".into(), others: if others { vec![kim] } else { Vec::new() } }
     }
 
     /// Signed in to Jellyfin the menu is that user's: headed "name · server", *Switch user* only
@@ -1044,18 +1075,18 @@ mod tests {
     fn a_jellyfin_user_gets_their_own_menu() {
         let (header, form) = jellyfin_form(&jf(true), false);
         assert_eq!(header, "Sam \u{b7} Living Room");
-        assert_eq!(ids(form), [Action::SwitchUser, Action::AddUser, Action::SignOut, Action::Settings]);
+        assert_eq!(ids(form), [Action::User(1), Action::AddUser, Action::RefreshLibrary, Action::Settings, Action::SignOut]);
         let (_, form) = jellyfin_form(&jf(false), false);
         let mut t = FormTable::<Action, Action, Infallible>::new(crate::screens::registry::BAND);
         t.set(form, None);
         let rows: Vec<Action> = (0..t.table.n_rows() as usize).filter_map(|i| t.id_at(i).copied()).collect();
-        assert_eq!(rows, [Action::AddUser, Action::SignOut, Action::Settings], "nobody else to switch to");
+        assert_eq!(rows, [Action::AddUser, Action::RefreshLibrary, Action::Settings, Action::SignOut], "nobody else to switch to");
         let sign_out = t.index_of_key(Action::SignOut.key()).unwrap();
         let label = t.table.sections.iter().flat_map(|s| s.rows.iter()).nth(sign_out).map(|r| r.label.clone());
         assert_eq!(label.as_deref(), Some("Sign out of Sam"));
         assert_eq!(t.opening_key(), Some(Action::AddUser.key()), "focus opens on Add user when nobody else is kept");
         t.set(jellyfin_form(&jf(true), false).1, None);
-        assert_eq!(t.opening_key(), Some(Action::SwitchUser.key()));
+        assert_eq!(t.opening_key(), Some(Action::User(1).key()));
 
         let acc = Session::default().account(None);
         let inputs = AccountInputs::of(&acc, false, Some(jf(true)));
@@ -1068,7 +1099,7 @@ mod tests {
     fn the_jellyfin_rows_are_loop_requests() {
         let mut menu = AccountMenuScreen::new(EntryId(0));
         menu.form.set(jellyfin_form(&jf(true), false).1, None);
-        for (action, want) in [(Action::SwitchUser, LoopReq::AccountSwitchUser), (Action::AddUser, LoopReq::AccountAddUser)] {
+        for (action, want) in [(Action::User(1), LoopReq::AccountPickUser(1)), (Action::AddUser, LoopReq::AccountAddUser)] {
             let mut out = Vec::new();
             let mut present = nj_machine::present::Present::new();
             let mut fx = Effects::<MenuHost>::new(&mut out, nj_machine::machine::MachineId::Session, &mut present);
@@ -1113,7 +1144,7 @@ mod tests {
             }
             // A Jellyfin user's menu: the switch and add rows are app text; the sign-out row and
             // the header carry the user's and the server's own names.
-            let (_, form) = jellyfin_form(&JfAccount { name: "A".into(), server: "S".into(), others: true }, true);
+            let (_, form) = jellyfin_form(&JfAccount { name: "A".into(), ..jf(true) }, true);
             let mut form_table = FormTable::<Action, Action, Infallible>::new(crate::screens::registry::BAND);
             form_table.table.compact = true;
             form_table.set(form, None);

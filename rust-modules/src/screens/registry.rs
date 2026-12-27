@@ -262,7 +262,6 @@ pub(crate) enum PreferenceCmd {
     BackHidesControls { value: crate::catalog::session::BackHidesControls, reply: std::sync::mpsc::Sender<bool> },
     DtsPassthrough { value: crate::catalog::session::DtsPassthrough, reply: std::sync::mpsc::Sender<bool> },
     TruehdPassthrough { value: crate::catalog::session::DtsPassthrough, reply: std::sync::mpsc::Sender<bool> },
-    SurroundTest { mode: u8, reply: std::sync::mpsc::Sender<bool> },
     /// Download, verify and install (`true`) or remove the HBR support on a rooted webOS 6 TV
     /// (`player::hbr_support`). Seconds, not milliseconds; the error says why it did not finish.
     HbrSupport { install: bool, reply: std::sync::mpsc::Sender<Result<(), crate::player::hbr_support::HbrError>> },
@@ -1416,6 +1415,7 @@ pub(crate) enum LoopReq {
     /// which is the legacy `on_ok`'s own "close, then return the action" in the order a container
     /// can express it.
     AccountChangeProfile,
+    AccountRefreshLibrary,
     AccountSignIn,
     AccountSignOut,
     /// PRESENTS the Settings surface over the same page, so the host route does not move.
@@ -1428,6 +1428,8 @@ pub(crate) enum LoopReq {
     AccountSendDiagnostics,
     /// **Jellyfin: Switch user** — the who's-watching screen over the users kept on this TV.
     AccountSwitchUser,
+    /// A person picked in the profile menu.
+    AccountPickUser(u8),
     /// **Jellyfin: Add user** — the sign-in screen, at "who's signing in?" on the active server.
     AccountAddUser,
     /// **Jellyfin: the who's-watching pick** — the kept user at this position of the roster the

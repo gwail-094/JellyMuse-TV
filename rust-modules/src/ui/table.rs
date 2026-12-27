@@ -46,7 +46,16 @@ pub(crate) enum Origin {
     Server,
 }
 
+/// A person in a row's leading column: their picture, else their initial on their own tone.
+pub struct RowAvatar {
+    pub name: String,
+    pub id: String,
+    /// The server the picture is on, and its artwork path (`""`: none).
+    pub picture: (u16, String),
+}
+
 pub struct Row {
+    pub avatar: Option<RowAvatar>,
     pub label: String,
     pub label_origin: Origin,
     pub detail: String, // optional sub-line ("" = none)
@@ -102,6 +111,7 @@ fn toggle_word(on: bool) -> &'static str {
 impl Row {
     pub fn new(label: impl Into<String>) -> Self {
         Self {
+            avatar: None,
             label: label.into(),
             label_origin: Origin::default(),
             detail: String::new(),
@@ -1880,7 +1890,12 @@ impl TableView {
         } else {
             row.licon
         };
-        if let Some(li) = lead {
+        if let Some(a) = &row.avatar {
+            let d = 40.0f32;
+            let r = Rect::new(content_x + (CHECK_W - d) * 0.5, cyc - d * 0.5, d, d);
+            let picture = (a.picture.0, a.picture.1.as_str());
+            crate::ui::widgets::avatar_disc(p, r, &a.name, &a.id, picture, false, theme::size::CAPTION);
+        } else if let Some(li) = lead {
             let cs = 26.0f32;
             let cr = Rect::new(content_x + (CHECK_W - cs) * 0.5, cyc - cs * 0.5, cs, cs);
             crate::ui::icons::draw(p, li, cr, base);

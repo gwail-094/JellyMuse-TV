@@ -35,6 +35,7 @@ pub(crate) mod playlists;
 pub(crate) mod preferences;
 pub mod seat;
 pub(crate) mod seerr;
+pub(crate) mod refresh;
 mod signed_in;
 pub mod store;
 pub(crate) mod subtitles;

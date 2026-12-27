@@ -202,6 +202,8 @@ impl SearchScreen {
             for (slot, item) in shelf.items.iter().enumerate() {
                 let identity = match item {
                     Item::Media(media) if !media.rk.is_empty() => Identity::Media(shelf.kind, media.sid, media.rk.clone()),
+                    Item::Request { sid, title } => Identity::Tag(shelf.kind, *sid,
+                        format!("{}{}", if title.show { "tv" } else { "movie" }, title.tmdb)),
                     Item::Collection(hit) if !hit.item.rk.is_empty() => Identity::Media(shelf.kind, hit.item.sid, hit.item.rk.clone()),
                     // a tag-shaped collection keys on its tag id, as it did while it was a tag
                     Item::Collection(hit) if hit.tag > 0 => Identity::Tag(shelf.kind, hit.item.sid, hit.tag.to_string()),
@@ -281,6 +283,12 @@ impl SearchScreen {
                     fx.push(Fx::App(AppFx::Search(if held {
                         SearchReq::ItemMenu { sid: media.sid, rk: media.rk.clone() }
                     } else { SearchReq::Detail { sid: media.sid, rk: media.rk.clone() } })));
+                }
+                // The request panel is Discover's: hand the title over and go there.
+                Item::Request { title, .. } => {
+                    self.remember(fx);
+                    crate::screens::discover::open_from_search(title.clone());
+                    fx.push(Fx::App(AppFx::Search(SearchReq::Tab(HomeTab::Discover))));
                 }
                 // A collection opens its page; it has no item menu, so a hold does the same.
                 Item::Collection(hit) if hit.route().is_some() => {
@@ -394,8 +402,8 @@ impl<H: SearchLike> Machine<H> for SearchScreen {
 }
 
 impl SearchScreen {
-    fn kinds(&self) -> ([Kind; 5], usize) {
-        let mut kinds = [Kind::Movie; 5];
+    fn kinds(&self) -> ([Kind; 6], usize) {
+        let mut kinds = [Kind::Movie; 6];
         for (i, row) in self.rows.iter().enumerate() { kinds[i] = row.kind; }
         (kinds, self.rows.len())
     }
